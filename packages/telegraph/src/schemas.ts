@@ -29,7 +29,10 @@ export const WeatherForecastAnswerSchema = z.object({
 });
 
 export const SanctionsScreeningParamsSchema = z.object({
-  entity: z.string().min(1).max(120),
+  name: z.string().min(1).max(120).optional(),
+  entity: z.string().min(1).max(120).optional(),
+}).refine((data) => data.name || data.entity, {
+  message: "Either name or entity must be provided",
 });
 
 export const SanctionsScreeningAnswerSchema = z.object({

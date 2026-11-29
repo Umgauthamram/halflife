@@ -335,4 +335,86 @@ describe("Sampler on-chain verification & re-verification", () => {
     expect(stats!.calibrated).toBe(false);
     expect(stats!.statusLabel).toBe("prior (not measured)");
   });
+
+  it("uses Telegraph v3 params (currency for FX_NOW_EUR, name for SANCTIONS) and falls through incompatible miners", async () => {
+    const db = makeInMemoryDb();
+    const quotedCalls: Array<{ intent: string; minerId?: string; params: Record<string, unknown> }> = [];
+
+    const multiMinerClient: TelegraphClient = {
+      source: "live",
+      async listIntents() {
+        return ["FX_NOW_EUR", "SANCTIONS_SCREENING_MATCH_GENERAL"];
+      },
+      async listMiners() {
+        return [
+          { id: "bad_network", name: "m0", address: "0x1", rank: 1 },
+          { id: "bad_503", name: "m1", address: "0x2", rank: 2 },
+          { id: "good_1", name: "m2", address: "0x3", rank: 3 },
+          { id: "good_2", name: "m3", address: "0x4", rank: 4 },
+        ];
+      },
+      async quote(req) {
+        quotedCalls.push({ intent: req.intent, minerId: req.minerId, params: req.params });
+        if (req.minerId === "bad_network") {
+          throw new Error("No compatible exact payment option found for eip155:11155111");
+        }
+        if (req.minerId === "bad_503") {
+          throw new Error("Telegraph quote failed with status 503");
+        }
+        return {
+          priceUsdc: 0.01,
+          payTo: "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b",
+          asset: "0xcc194e1a843B658526D0D5C431f670028582Ae17",
+          network: "eip155:11155111",
+          amountRaw: 10000n,
+          resource: "https://node.example/ask",
+        };
+      },
+      async ask(req) {
+        return {
+          minerId: req.minerId || "good",
+          minerAddress: "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b",
+          minerRank: 1,
+          priceUsdc: 0.01,
+          txHash: "0x" + "e".repeat(64),
+          signalHash: "0xsig",
+          answer:
+            req.intent === "FX_NOW_EUR"
+              ? { rate: 1.085, pair: "EUR/USD" }
+              : { name: "Acme International", matched: false, matchScore: 0.1 },
+          askedAt: new Date(),
+          answeredAt: new Date(),
+          outcome: "paid",
+          source: "live",
+        };
+      },
+    };
+
+    const verifyTx: SettlementVerifier = async () => ({
+      verified: true,
+      status: "confirmed",
+      detail: "ok",
+    });
+
+    const fxRes = await sampleIntent(db, multiMinerClient, "FX_NOW_EUR", "system_sampler", DEFAULT_POLICY, {
+      verifyTx,
+    });
+    expect(fxRes.samplesCount).toBe(2);
+    expect(quotedCalls.filter((c) => c.intent === "FX_NOW_EUR").every((c) => c.params.currency === "EUR" && !("pair" in c.params))).toBe(true);
+
+    const sanctionsRes = await sampleIntent(
+      db,
+      multiMinerClient,
+      "SANCTIONS_SCREENING_MATCH_GENERAL",
+      "system_sampler",
+      DEFAULT_POLICY,
+      { verifyTx }
+    );
+    expect(sanctionsRes.samplesCount).toBe(2);
+    expect(
+      quotedCalls
+        .filter((c) => c.intent === "SANCTIONS_SCREENING_MATCH_GENERAL")
+        .every((c) => c.params.name === "Acme International" && !("entity" in c.params))
+    ).toBe(true);
+  });
 });

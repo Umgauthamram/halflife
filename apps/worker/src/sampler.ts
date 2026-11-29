@@ -212,21 +212,24 @@ export async function sampleIntent(
       return { samplesCount: 0 };
     }
 
-    // Determine query params per intent
+    // Determine query params per intent (matching Telegraph node v3 schemas)
     let params: Record<string, unknown> = {};
-    if (/^FX_NOW/i.test(intent)) params = { currency: "EUR", pair: "EUR/USD" };
+    if (/^FX_NOW/i.test(intent)) params = { currency: "EUR" };
     else if (intent.startsWith("WEATHER")) params = { location: "London" };
-    else if (intent.startsWith("SANCTIONS")) params = { entity: "Acme International" };
+    else if (intent.startsWith("SANCTIONS")) params = { name: "Acme International" };
 
-    const minersToSample = miners.slice(0, 2);
+    // 2. Find up to 2 compatible miners that return a valid Sepolia x402 quote
+    const quotedMiners: Array<{
+      miner: (typeof miners)[number];
+      requestId: string;
+      quote: Awaited<ReturnType<TelegraphClient["quote"]>>;
+    }> = [];
 
-    // 2. Sample named miners concurrently using client.quote() for price
-    const samplePromises = minersToSample.map(async (miner) => {
+    for (const miner of miners) {
+      if (quotedMiners.length >= 2) break;
       const requestId = `sample_${intent}_${miner.id}_${now.getTime()}`;
-
-      let quote;
       try {
-        quote = await client.quote({
+        const quote = await client.quote({
           intent,
           params,
           minerId: miner.id,
@@ -234,10 +237,14 @@ export async function sampleIntent(
           paymentMode: "x402",
           requestId,
         });
+        quotedMiners.push({ miner, requestId, quote });
       } catch (quoteErr) {
         console.warn(`[Sampler] Quote failed for miner ${miner.id} (${intent}):`, quoteErr);
-        return null;
       }
+    }
+
+    // 3. Purchase from the compatible quoted miners concurrently
+    const samplePromises = quotedMiners.map(async ({ miner, requestId, quote }) => {
 
       let reserved: { period: string; reservedAmount: number };
       try {
