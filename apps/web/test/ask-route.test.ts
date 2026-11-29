@@ -157,6 +157,7 @@ vi.mock("@half-life/telegraph", () => ({
 }));
 
 vi.mock("@half-life/chain", () => ({
+  createChainClient: vi.fn(),
   createSepoliaClient: vi.fn(),
   createBaseSepoliaClient: vi.fn(),
   verifySettlementTx: vi.fn(async () => ({

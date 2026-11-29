@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { computeSamplerState, summarizeSampleVerifications } from "../lib/sampler-status";
+import { computeSamplerState, summarizeSampleVerifications, formatPublicStatusNetwork } from "../lib/sampler-status";
 
 describe("computeSamplerState", () => {
   const now = 1_700_000_000_000;
@@ -189,5 +189,39 @@ describe("summarizeSampleVerifications", () => {
       merkleRoot: null,
       lastVerifiedTx: null,
     });
+  });
+
+  it("formats status network string per chain and excludes other-chain rows when chainId is passed", () => {
+    expect(formatPublicStatusNetwork(84532)).toBe("Base Sepolia (Chain ID: 84532)");
+    expect(formatPublicStatusNetwork(11155111)).toBe("Ethereum Sepolia (Chain ID: 11155111)");
+
+    const mixedChains = [
+      {
+        chainId: 11155111,
+        source: "live",
+        verification: "confirmed",
+        intent: "FX_NOW_EUR",
+        minerId: "31001",
+        valueNorm: 1.08,
+        rawAnswerHash: "h1",
+        txHash: "0xsepolia",
+        ts: new Date(),
+      },
+      {
+        chainId: 84532,
+        source: "live",
+        verification: "confirmed",
+        intent: "FX_NOW_EUR",
+        minerId: "31002",
+        valueNorm: 1.09,
+        rawAnswerHash: "h2",
+        txHash: "0xbasesepolia",
+        ts: new Date(),
+      },
+    ];
+    const baseSummary = summarizeSampleVerifications(mixedChains, null, 84532);
+    expect(baseSummary.liveSamples).toBe(1);
+    expect(baseSummary.confirmedSamples).toBe(1);
+    expect(baseSummary.lastVerifiedTx).toBe("0xbasesepolia");
   });
 });

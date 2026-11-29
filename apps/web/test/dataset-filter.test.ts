@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { PUBLIC_DATASET_FILTER, filterPublicDatasetRows } from "../lib/dataset-filter";
+import {
+  PUBLIC_DATASET_FILTER,
+  filterPublicDatasetRows,
+  getPublicDatasetFilter,
+  filterPublicDatasetRowsForChain,
+} from "../lib/dataset-filter";
 
 describe("PUBLIC_DATASET_FILTER", () => {
   it("defines the exact strict filter object", () => {
@@ -23,5 +28,21 @@ describe("PUBLIC_DATASET_FILTER", () => {
     const filtered = filterPublicDatasetRows(rows);
     expect(filtered).toHaveLength(1);
     expect(filtered[0].id).toBe("5");
+  });
+
+  it("excludes rows without chainId or from another chain when filtering by chainId", () => {
+    expect(getPublicDatasetFilter(84532)).toMatchObject({
+      ...PUBLIC_DATASET_FILTER,
+      chainId: 84532,
+    });
+
+    const rows = [
+      { id: "no_chain", source: "live", verification: "confirmed", valueNorm: 1.08, minerId: "31002" },
+      { id: "sepolia", chainId: 11155111, source: "live", verification: "confirmed", valueNorm: 1.08, minerId: "31002" },
+      { id: "base_sepolia", chainId: 84532, source: "live", verification: "confirmed", valueNorm: 1.085, minerId: "31002" },
+    ];
+
+    const baseFiltered = filterPublicDatasetRowsForChain(rows, 84532);
+    expect(baseFiltered.map((r) => r.id)).toEqual(["base_sepolia"]);
   });
 });

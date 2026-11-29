@@ -1,4 +1,5 @@
 // simulated-data
+import { explorerTxUrl } from "@half-life/shared";
 import type { SideBySideComparison } from "./simulator.js";
 
 export interface EvidencePackBundle {
@@ -66,7 +67,7 @@ export function generateEvidencePack(
     },
     sampleReceipts: sampleTxHashes.map((txHash, i) => ({
       txHash,
-      etherscanUrl: `https://sepolia.etherscan.io/tx/${txHash}`,
+      etherscanUrl: explorerTxUrl(11155111, txHash),
       // simulated-data
       intent: i % 2 === 0 ? "FX_NOW" : "WEATHER_FORECAST_VERIFY",
       priceUsdc: 0.01,

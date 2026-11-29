@@ -2,13 +2,13 @@ import type { Db } from "mongodb";
 import type { TelegraphClient } from "@half-life/telegraph";
 import {
   verifySettlementTx,
-  createBaseSepoliaClient,
+  createChainClient,
   type ExpectedSettlement,
   type VerificationResult,
 } from "@half-life/chain";
 import type { Hash } from "viem";
 import { reserveBudget, releaseBudget, BudgetCapError } from "./budget.js";
-import { normalizeAnswerValue, type AgentPolicy } from "@half-life/shared";
+import { normalizeAnswerValue, getConfiguredChainId, type AgentPolicy } from "@half-life/shared";
 import { updateDecayEstimates } from "./decay-estimator.js";
 
 export { normalizeAnswerValue };
@@ -24,11 +24,17 @@ export type SettlementVerifier = (
 export interface SamplerDependencies {
   verifyTx?: SettlementVerifier;
   now?: () => Date;
+  chainId?: number;
 }
 
-export function createDefaultSettlementVerifier(): SettlementVerifier {
-  const rpcUrl = process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL || "https://sepolia.base.org";
-  const client = createBaseSepoliaClient(rpcUrl);
+export function createDefaultSettlementVerifier(
+  chainId: number = getConfiguredChainId()
+): SettlementVerifier {
+  const rpcUrl =
+    chainId === 84532
+      ? process.env.BASE_SEPOLIA_RPC_URL?.trim() || "https://sepolia.base.org"
+      : process.env.SEPOLIA_RPC_URL?.trim() || "https://rpc.sepolia.org";
+  const client = createChainClient(chainId, rpcUrl);
   return (txHash: Hash, expected: ExpectedSettlement) =>
     verifySettlementTx(client, txHash, expected);
 }
@@ -182,7 +188,8 @@ export async function sampleIntent(
   // 1. Acquire Distributed Lock with 2-minute TTL
   const lockKey = `sampler_${intent}`;
   const now = deps.now ? deps.now() : new Date();
-  const verifyTx = deps.verifyTx ?? createDefaultSettlementVerifier();
+  const chainId = deps.chainId ?? getConfiguredChainId();
+  const verifyTx = deps.verifyTx ?? createDefaultSettlementVerifier(chainId);
   const lockExpire = new Date(now.getTime() + 2 * 60 * 1000);
 
   const lockRes = await db.collection("sampler_locks").findOneAndUpdate(
@@ -317,6 +324,7 @@ export async function sampleIntent(
 
           await db.collection("atlas_samples").insertOne({
             ts: now,
+            chainId,
             intent,
             paramsKey: JSON.stringify(params),
             minerId: miner.id,

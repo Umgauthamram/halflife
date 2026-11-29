@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getDb } from "../../../lib/mongodb";
 import { requireUser } from "../../../lib/dal";
+import { explorerTxUrl, getConfiguredChainId } from "@half-life/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -221,7 +222,7 @@ export default async function LeaderboardPage() {
                     <td className="px-6 py-4">
                       {agent.lastTxHash ? (
                         <a
-                          href={`https://sepolia.etherscan.io/tx/${agent.lastTxHash}`}
+                          href={explorerTxUrl(getConfiguredChainId(process.env.CHAIN_ID), agent.lastTxHash)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-blue-600 hover:underline flex items-center gap-1 font-mono text-xs"

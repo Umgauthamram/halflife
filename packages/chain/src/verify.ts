@@ -28,18 +28,28 @@ export interface VerificationResult {
   reason?: string;
 }
 
+export function createChainClient(chainId: number, rpcUrl?: string): PublicClient {
+  if (chainId === 84532) {
+    return createPublicClient({
+      chain: baseSepolia,
+      transport: http(rpcUrl || "https://sepolia.base.org"),
+    }) as unknown as PublicClient;
+  }
+  if (chainId === 11155111) {
+    return createPublicClient({
+      chain: sepolia,
+      transport: http(rpcUrl || "https://rpc.sepolia.org"),
+    });
+  }
+  throw new Error(`Unsupported chainId ${chainId} for createChainClient`);
+}
+
 export function createSepoliaClient(rpcUrl: string): PublicClient {
-  return createPublicClient({
-    chain: sepolia,
-    transport: http(rpcUrl),
-  });
+  return createChainClient(11155111, rpcUrl);
 }
 
 export function createBaseSepoliaClient(rpcUrl: string): PublicClient {
-  return createPublicClient({
-    chain: baseSepolia,
-    transport: http(rpcUrl),
-  }) as unknown as PublicClient;
+  return createChainClient(84532, rpcUrl);
 }
 
 export interface AssertChainConfigInput {

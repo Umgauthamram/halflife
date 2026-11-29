@@ -5,23 +5,30 @@ import { getDb } from "../../../../lib/mongodb";
 import { authenticateApiKey } from "../../../../lib/api-key";
 import { decide, type CachedAnswer } from "@half-life/governor";
 import { createTelegraphClient, type TelegraphReceipt } from "@half-life/telegraph";
-import { verifySettlementTx, createBaseSepoliaClient } from "@half-life/chain";
-import { normalizeAnswerValue, type AtlasStats } from "@half-life/shared";
+import { verifySettlementTx, createChainClient } from "@half-life/chain";
+import { normalizeAnswerValue, getConfiguredChainId, type AtlasStats } from "@half-life/shared";
 
 async function verifyReceiptOnChain(
   receipt: TelegraphReceipt,
   quote: { asset: string; payTo: string; amountRaw: bigint },
-  payer?: string
+  payer?: string,
+  chainId: number = getConfiguredChainId()
 ): Promise<{ verificationStatus: "confirmed" | "failed" | "unverified"; verifiedAt?: Date; verifyDetail?: string }> {
   if (!receipt.txHash || !receipt.txHash.startsWith("0x")) {
     return { verificationStatus: "unverified" };
   }
   try {
-    const baseSepoliaClient = createBaseSepoliaClient(
-      process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL || "https://sepolia.base.org"
-    );
-    const vResult = await verifySettlementTx(baseSepoliaClient, receipt.txHash as `0x${string}`, {
-      usdc: quote.asset || process.env.USDC_ADDRESS || "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+    const rpcUrl =
+      chainId === 84532
+        ? process.env.BASE_SEPOLIA_RPC_URL?.trim() || "https://sepolia.base.org"
+        : process.env.SEPOLIA_RPC_URL?.trim() || "https://rpc.sepolia.org";
+    const chainClient = createChainClient(chainId, rpcUrl);
+    const defaultUsdc =
+      chainId === 84532
+        ? "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+        : "0xcc194e1a843B658526D0D5C431f670028582Ae17";
+    const vResult = await verifySettlementTx(chainClient, receipt.txHash as `0x${string}`, {
+      usdc: quote.asset || process.env.USDC_ADDRESS || defaultUsdc,
       payer,
       payTo: quote.payTo || process.env.TELEGRAPH_CONTRACT || "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b",
       amountRaw: quote.amountRaw,
@@ -376,16 +383,19 @@ export async function POST(req: NextRequest) {
       });
     }
 
+    const chainId = getConfiguredChainId(process.env.CHAIN_ID);
     const { verificationStatus, verifiedAt, verifyDetail } = await verifyReceiptOnChain(
       receipt,
       quote,
-      agent.walletAddress
+      agent.walletAddress,
+      chainId
     );
 
     // Store in purchases ledger
     const purchaseDoc = {
       agentId,
       ownerId,
+      chainId,
       intent,
       params,
       minerId: receipt.minerId,
@@ -499,11 +509,13 @@ export async function POST(req: NextRequest) {
                   const secondVerif = await verifyReceiptOnChain(
                     secondReceipt,
                     secondQuote,
-                    agent.walletAddress
+                    agent.walletAddress,
+                    chainId
                   );
                   await db.collection("purchases").insertOne({
                     agentId,
                     ownerId,
+                    chainId,
                     intent,
                     params,
                     minerId: secondReceipt.minerId,

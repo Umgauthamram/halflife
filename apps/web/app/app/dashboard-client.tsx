@@ -27,6 +27,7 @@ export interface DashboardCallItem {
   latencyMs: number | null;
   reason: string;
   txHash?: string | null;
+  explorerUrl?: string | null;
   source: string;
 }
 
@@ -893,7 +894,7 @@ export default function DashboardClient({
                       <td className="px-4 py-3 text-[var(--secondary)]">
                         {c.txHash ? (
                           <a
-                            href={`https://sepolia.etherscan.io/tx/${c.txHash}`}
+                            href={c.explorerUrl || `https://sepolia.basescan.org/tx/${c.txHash}`}
                             target="_blank"
                             rel="noreferrer"
                             className="text-blue-600 hover:underline"

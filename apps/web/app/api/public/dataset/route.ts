@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getDb } from "../../../../lib/mongodb";
-import { PUBLIC_DATASET_FILTER } from "../../../../lib/dataset-filter";
-import { buildMerkleTree, hashLeaf } from "@half-life/shared";
+import { getPublicDatasetFilter } from "../../../../lib/dataset-filter";
+import {
+  buildMerkleTree,
+  hashLeaf,
+  getConfiguredChainId,
+  getChainNetworkLabel,
+} from "@half-life/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -10,14 +15,15 @@ export async function GET(req: NextRequest) {
   try {
     const db = await getDb();
     const searchParams = req.nextUrl.searchParams;
+    const chainId = getConfiguredChainId(process.env.CHAIN_ID);
 
     const limit = Math.min(Math.max(parseInt(searchParams.get("limit") || "100", 10), 1), 500);
     const cursor = searchParams.get("cursor");
     const format = searchParams.get("format");
 
-    // Strict filter: live source, confirmed on-chain verification, non-null valueNorm, no mock miner_ prefix
+    // Strict filter: configured chainId, live source, confirmed on-chain verification, non-null valueNorm, no mock miner_ prefix
     const filter: Record<string, any> = {
-      ...PUBLIC_DATASET_FILTER,
+      ...getPublicDatasetFilter(chainId),
     };
 
     if (cursor) {
@@ -99,7 +105,8 @@ export async function GET(req: NextRequest) {
     return NextResponse.json(
       {
         title: "Half-Life Freshness Atlas Public Dataset",
-        network: "Ethereum Sepolia (Chain ID: 11155111)",
+        network: getChainNetworkLabel(chainId),
+        chainId,
         license: "Apache-2.0",
         filter: "source: live, verification: confirmed",
         count: rows.length,

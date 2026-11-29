@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { getDb } from "../../../lib/mongodb";
 import { requireUser } from "../../../lib/dal";
+import { explorerTxUrl, getConfiguredChainId } from "@half-life/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -71,7 +72,7 @@ export default async function LedgerPage() {
                     <td className="px-4 py-3 font-mono text-xs">
                       {p.txHash ? (
                         <a
-                          href={`https://sepolia.etherscan.io/tx/${p.txHash}`}
+                          href={explorerTxUrl(p.chainId ?? getConfiguredChainId(process.env.CHAIN_ID), p.txHash)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-[var(--foreground)] underline hover:opacity-80"

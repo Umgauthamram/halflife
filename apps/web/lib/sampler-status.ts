@@ -1,5 +1,9 @@
-import { buildMerkleTree, hashLeaf } from "@half-life/shared";
-import { filterPublicDatasetRows, type DatasetSampleCandidate } from "./dataset-filter";
+import { buildMerkleTree, hashLeaf, getChainNetworkLabel } from "@half-life/shared";
+import { filterPublicDatasetRows, filterPublicDatasetRowsForChain, type DatasetSampleCandidate } from "./dataset-filter";
+
+export function formatPublicStatusNetwork(chainId: number): string {
+  return getChainNetworkLabel(chainId);
+}
 
 export interface SamplerHeartbeatInput {
   lastLoopAt?: Date | string | number | null;
@@ -138,15 +142,20 @@ export function selectMerkleAndLastVerifiedTx(
  */
 export function summarizeSampleVerifications(
   samples: LiveSampleStatusCandidate[],
-  latestConfirmedPurchase: ConfirmedPurchaseCandidate | null | undefined = null
+  latestConfirmedPurchase: ConfirmedPurchaseCandidate | null | undefined = null,
+  chainId?: number
 ): PublicVerificationSummary {
-  const live = samples.filter((s) => s.source === "live");
+  const live = samples.filter(
+    (s) => s.source === "live" && (chainId === undefined || s.chainId === chainId)
+  );
   const liveSamples = live.length;
   const confirmedSamples = live.filter((s) => s.verification === "confirmed").length;
   const unverifiedSamples = live.filter((s) => s.verification === "unverified").length;
   const failedSamples = live.filter((s) => s.verification === "failed").length;
 
-  const confirmedDatasetRows = filterPublicDatasetRows(live)
+  const confirmedDatasetRows = (
+    chainId === undefined ? filterPublicDatasetRows(live) : filterPublicDatasetRowsForChain(live, chainId)
+  )
     .slice()
     .sort((a, b) => toMs(b.ts) - toMs(a.ts))
     .slice(0, 50);

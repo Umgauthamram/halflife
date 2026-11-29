@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import { getDb } from "../../../../lib/mongodb";
-import { computeSamplerState, selectMerkleAndLastVerifiedTx } from "../../../../lib/sampler-status";
-import { PUBLIC_DATASET_FILTER } from "../../../../lib/dataset-filter";
-import { estimateDailySpendUsdc, parseSamplerIntents } from "@half-life/shared";
+import { computeSamplerState, selectMerkleAndLastVerifiedTx, formatPublicStatusNetwork } from "../../../../lib/sampler-status";
+import { getPublicDatasetFilter } from "../../../../lib/dataset-filter";
+import { estimateDailySpendUsdc, parseSamplerIntents, getConfiguredChainId } from "@half-life/shared";
 
 export const dynamic = "force-dynamic";
 
@@ -10,6 +10,7 @@ export async function GET() {
   try {
     const db = await getDb();
     const nowMs = Date.now();
+    const chainId = getConfiguredChainId(process.env.CHAIN_ID);
 
     // 1. Fetch Sampler Heartbeat & Status
     const heartbeatDoc = await db.collection("sampler_heartbeat").findOne({ id: "worker_heartbeat" });
@@ -38,7 +39,7 @@ export async function GET() {
       paused: Boolean(heartbeatDoc?.paused),
     });
 
-    // 2. Sample Counts (Live vs Verification Breakdown vs Quarantine)
+    // 2. Sample Counts (Live vs Verification Breakdown vs Quarantine, scoped to configured chainId)
     const [
       liveSamplesCount,
       confirmedSamplesCount,
@@ -46,25 +47,25 @@ export async function GET() {
       failedSamplesCount,
       quarantinedSamplesCount,
     ] = await Promise.all([
-      db.collection("atlas_samples").countDocuments({ source: "live" }),
-      db.collection("atlas_samples").countDocuments({ source: "live", verification: "confirmed" }),
-      db.collection("atlas_samples").countDocuments({ source: "live", verification: "unverified" }),
-      db.collection("atlas_samples").countDocuments({ source: "live", verification: "failed" }),
+      db.collection("atlas_samples").countDocuments({ source: "live", chainId }),
+      db.collection("atlas_samples").countDocuments({ source: "live", chainId, verification: "confirmed" }),
+      db.collection("atlas_samples").countDocuments({ source: "live", chainId, verification: "unverified" }),
+      db.collection("atlas_samples").countDocuments({ source: "live", chainId, verification: "failed" }),
       db.collection("atlas_samples_quarantine").countDocuments({}).catch(() => 0),
     ]);
 
     const latestLiveSample = await db
       .collection("atlas_samples")
-      .findOne({ source: "live" }, { sort: { ts: -1 } });
+      .findOne({ source: "live", chainId }, { sort: { ts: -1 } });
 
     const lastSampleAt = latestLiveSample?.ts ? new Date(latestLiveSample.ts).toISOString() : null;
     const secondsSinceLastSample = latestLiveSample?.ts
       ? Math.floor((nowMs - new Date(latestLiveSample.ts).getTime()) / 1000)
       : null;
 
-    // 3. Last Verified Settlement Transaction (newest confirmed live sample or purchase)
+    // 3. Last Verified Settlement Transaction (newest confirmed live sample or purchase on configured chainId)
     const latestConfirmedPurchase = await db.collection("purchases").findOne(
-      { verification: "confirmed", source: "live" },
+      { verification: "confirmed", source: "live", chainId },
       { sort: { verifiedAt: -1, createdAt: -1 } }
     );
 
@@ -81,7 +82,7 @@ export async function GET() {
 
     const todaySamples = await db
       .collection("atlas_samples")
-      .find({ ts: { $gte: todayStart }, source: "live" })
+      .find({ ts: { $gte: todayStart }, source: "live", chainId })
       .toArray();
 
     const dailySpendUsdc = todaySamples.reduce(
@@ -89,10 +90,10 @@ export async function GET() {
       0
     );
 
-    // 6. Compute Merkle Root & lastVerifiedTx over Confirmed Dataset Rows only
+    // 6. Compute Merkle Root & lastVerifiedTx over Confirmed Dataset Rows only (configured chainId)
     const confirmedDatasetSamples = await db
       .collection("atlas_samples")
-      .find(PUBLIC_DATASET_FILTER)
+      .find(getPublicDatasetFilter(chainId))
       .sort({ ts: -1 })
       .limit(50)
       .toArray();
@@ -118,7 +119,8 @@ export async function GET() {
       {
         service: "half-life-atlas",
         status: overallStatus,
-        network: "Ethereum Sepolia (Chain ID: 11155111)",
+        chainId,
+        network: formatPublicStatusNetwork(chainId),
         contract: process.env.TELEGRAPH_CONTRACT || "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b",
         sampler: {
           running: isRunning,

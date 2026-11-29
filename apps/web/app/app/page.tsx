@@ -1,7 +1,7 @@
 import { getDb } from "../../lib/mongodb";
 import { requireUser } from "../../lib/dal";
 import { computeMedianPaidLatencyMs } from "../../lib/metrics";
-import { DEFAULT_SAMPLER_INTENTS, mergeIntents } from "@half-life/shared";
+import { DEFAULT_SAMPLER_INTENTS, mergeIntents, explorerTxUrl, getConfiguredChainId } from "@half-life/shared";
 import DashboardClient, {
   type DashboardCallItem,
   type DashboardKeyItem,
@@ -37,6 +37,7 @@ export default async function DashboardPage() {
   }
 
   // Build unified calls list
+  const configuredChainId = getConfiguredChainId(process.env.CHAIN_ID);
   const calls: DashboardCallItem[] = [];
 
   // Decisions (live calls via /api/v1/ask)
@@ -45,6 +46,7 @@ export default async function DashboardPage() {
     const priceUsdc = isBuy ? (d.inputs?.price ?? 0.01) : 0;
     const savingsUsdc = d.action === "reuse" ? (d.inputs?.price ?? 0.01) : 0;
     const agentName = agentMap.get(String(d.agentId)) || "Unknown Agent";
+    const txHash = d.txHash || null;
 
     calls.push({
       id: d._id.toString(),
@@ -58,13 +60,15 @@ export default async function DashboardPage() {
       savingsUsdc,
       latencyMs: d.latencyMs ?? null,
       reason: d.reason || "",
-      txHash: d.txHash || null,
+      txHash,
+      explorerUrl: txHash ? explorerTxUrl(d.chainId ?? configuredChainId, txHash) : null,
       source: "API (Live)",
     });
   }
 
   // Playground Runs
   for (const r of playgroundRuns) {
+    const txHash = r.txHash || null;
     calls.push({
       id: r.runId || r._id.toString(),
       timestamp: r.createdAt ? new Date(r.createdAt).toISOString() : new Date().toISOString(),
@@ -77,7 +81,8 @@ export default async function DashboardPage() {
       savingsUsdc: Number(r.savingsUsdc) || 0,
       latencyMs: r.latencyMs ?? null,
       reason: r.reason || "",
-      txHash: r.txHash || null,
+      txHash,
+      explorerUrl: txHash ? explorerTxUrl(r.chainId ?? configuredChainId, txHash) : null,
       source: "Testing Studio",
     });
   }
