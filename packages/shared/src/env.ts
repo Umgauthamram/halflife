@@ -26,9 +26,10 @@ const envSchema = z.object({
   // Cryptography (Worker envelope encryption)
   KEY_ENCRYPTION_KEY: z.string().min(32, "KEY_ENCRYPTION_KEY must be at least 32 characters"),
 
-  // Network & Chain (Ethereum Sepolia = 11155111)
-  CHAIN_ID: z.string().default("11155111"),
-  SEPOLIA_RPC_URL: z.string().url("SEPOLIA_RPC_URL must be a valid RPC URL").default("https://rpc.sepolia.org"),
+  // Network & Chain (Base Sepolia = 84532)
+  CHAIN_ID: z.string().default("84532"),
+  BASE_SEPOLIA_RPC_URL: z.string().url("BASE_SEPOLIA_RPC_URL must be a valid RPC URL").default("https://sepolia.base.org"),
+  SEPOLIA_RPC_URL: z.string().url("SEPOLIA_RPC_URL must be a valid RPC URL").optional(),
   TELEGRAPH_CONTRACT: z
     .string()
     .regex(/^0x[a-fA-F0-9]{40}$/, "TELEGRAPH_CONTRACT must be a valid Ethereum address")
@@ -37,7 +38,7 @@ const envSchema = z.object({
   USDC_ADDRESS: z
     .string()
     .regex(/^0x[a-fA-F0-9]{40}$/, "USDC_ADDRESS must be a valid Ethereum address")
-    .default("0xcc194e1a843B658526D0D5C431f670028582Ae17"),
+    .default("0x036CbD53842c5426634e7929541eC2318f3dCF7e"),
 
   // Sampler
   SAMPLER_DAILY_CAP_USDC: z

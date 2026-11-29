@@ -1,7 +1,7 @@
 import { MongoClient } from "mongodb";
 import dotenv from "dotenv";
 import { createTelegraphClient } from "@half-life/telegraph";
-import { createSepoliaClient, verifySettlementTx } from "@half-life/chain";
+import { createBaseSepoliaClient, verifySettlementTx } from "@half-life/chain";
 import { decide } from "@half-life/governor";
 
 dotenv.config();
@@ -46,9 +46,11 @@ async function main() {
   let verification = "confirmed";
   if (receipt.txHash && receipt.txHash.startsWith("0x")) {
     try {
-      const sepoliaClient = createSepoliaClient(process.env.SEPOLIA_RPC_URL || "https://rpc.sepolia.org");
+      const baseSepoliaClient = createBaseSepoliaClient(
+        process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL || "https://sepolia.base.org"
+      );
       const vRes = await verifySettlementTx(
-        sepoliaClient,
+        baseSepoliaClient,
         receipt.txHash as `0x${string}`,
         process.env.TELEGRAPH_CONTRACT || "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b"
       );

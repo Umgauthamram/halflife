@@ -38,11 +38,12 @@ export default async function PlaygroundPage() {
     const agentId = ag._id.toString();
     if (!fullKeysByAgentId.has(agentId)) {
       const existingPrefix = prefixesByAgentId.get(agentId);
-      if (existingPrefix && process.env.api && process.env.api.startsWith(existingPrefix)) {
-        fullKeysByAgentId.set(agentId, process.env.api);
+      const envApiKey = process.env.HALFLIFE_API_KEY || process.env.api;
+      if (existingPrefix && envApiKey && envApiKey.startsWith(existingPrefix)) {
+        fullKeysByAgentId.set(agentId, envApiKey);
         await db.collection("api_keys").updateOne(
           { agentId, prefix: existingPrefix },
-          { $set: { key: process.env.api } }
+          { $set: { key: envApiKey } }
         );
       } else {
         const { rawKey } = await createAgentApiKey(agentId, user.id);
@@ -62,7 +63,7 @@ export default async function PlaygroundPage() {
   });
 
   const hasGeminiKey = Boolean(process.env.GEMINI_API_KEY?.trim());
-  const initialDefaultKey = userAgents[0]?.fullKey || process.env.api || "";
+  const initialDefaultKey = userAgents[0]?.fullKey || process.env.HALFLIFE_API_KEY || process.env.api || "";
 
   return (
     <PlaygroundClient

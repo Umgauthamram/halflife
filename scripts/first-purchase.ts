@@ -3,20 +3,20 @@ import { LiveTelegraphClient } from "../packages/telegraph/src/live";
 
 dotenv.config();
 
-const rawPk = process.env.metamask_private_key || "";
+const rawPk = process.env.TELEGRAPH_WALLET_PRIVATE_KEY || process.env.metamask_private_key || "";
 const pk = (rawPk.startsWith("0x") ? rawPk : `0x${rawPk}`) as `0x${string}`;
 
 if (!pk || pk === "0x") {
-  console.error("Missing metamask_private_key in .env");
+  console.error("Missing TELEGRAPH_WALLET_PRIVATE_KEY in .env");
   process.exit(1);
 }
 
 const client = new LiveTelegraphClient({
   nodeUrl: process.env.TELEGRAPH_NODE_URL || "http://13.237.89.59:7148",
   privateKey: pk,
-  rpcUrl: process.env.SEPOLIA_RPC_URL,
+  rpcUrl: process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL,
   telegraphContract: process.env.TELEGRAPH_CONTRACT,
-  usdcContract: process.env.USDC_ADDRESS || "0xcc194e1a843B658526D0D5C431f670028582Ae17",
+  usdcContract: process.env.USDC_ADDRESS || "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
 });
 
 async function main() {
@@ -49,7 +49,7 @@ async function main() {
   console.log("Receipt Hash: ", receipt.receiptHash);
   console.log("Signal Hash:  ", receipt.signalHash);
   console.log("Answer:       ", JSON.stringify(receipt.answer));
-  console.log("Sepolia Link: ", `https://sepolia.etherscan.io/tx/${receipt.txHash}`);
+  console.log("BaseScan Link:", `https://sepolia.basescan.org/tx/${receipt.txHash}`);
   console.log("-------------------------------------------------");
 
   if (!receipt.txHash || !receipt.signalHash) {

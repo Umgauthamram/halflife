@@ -1,18 +1,18 @@
 import { createPublicClient, createWalletClient, http } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { sepolia } from "viem/chains";
+import { baseSepolia } from "viem/chains";
 import * as dotenv from "dotenv";
 
 dotenv.config();
 
-const rawPk = process.env.metamask_private_key || "";
+const rawPk = process.env.TELEGRAPH_WALLET_PRIVATE_KEY || process.env.metamask_private_key || "";
 const pk = (rawPk.startsWith("0x") ? rawPk : `0x${rawPk}`) as `0x${string}`;
 const account = privateKeyToAccount(pk);
 
 const walletClient = createWalletClient({
   account,
-  chain: sepolia,
-  transport: http(process.env.SEPOLIA_RPC_URL || "https://rpc.sepolia.org"),
+  chain: baseSepolia,
+  transport: http(process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL || "https://sepolia.base.org"),
 });
 
 async function main() {
@@ -34,14 +34,14 @@ async function main() {
 
   const paymentRequired = JSON.parse(Buffer.from(paymentRequiredRaw, "base64").toString("utf-8"));
   const exactOption = paymentRequired.accepts.find(
-    (a: any) => a.network === "eip155:11155111" && a.scheme === "exact"
+    (a: any) => a.network === "eip155:84532" && a.scheme === "exact"
   );
 
   console.log("Step 2: Sign EIP-712 authorization...");
   const domain = {
-    name: exactOption.extra?.name || "USD Coin",
+    name: exactOption.extra?.name || "USDC",
     version: exactOption.extra?.version || "2",
-    chainId: 11155111,
+    chainId: 84532,
     verifyingContract: exactOption.asset as `0x${string}`,
   };
 
