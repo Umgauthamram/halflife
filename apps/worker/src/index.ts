@@ -1,4 +1,11 @@
-import { validateEnv, parseSamplerIntents, estimateDailySpendUsdc } from "@half-life/shared";
+import {
+  validateEnv,
+  parseSamplerIntents,
+  estimateDailySpendUsdc,
+  getChainName,
+  getCaip2Network,
+} from "@half-life/shared";
+import { assertChainConfig } from "@half-life/chain";
 import { MongoClient } from "mongodb";
 import { createTelegraphClient } from "@half-life/telegraph";
 import { sampleIntent, reverifyPendingSamples } from "./sampler.js";
@@ -17,12 +24,50 @@ async function main() {
   let env;
   try {
     env = validateEnv(process.env);
-    console.log(`[Worker] Running in ${env.NODE_ENV} mode`);
-    console.log(`[Worker] Target Chain ID: ${env.CHAIN_ID} (Ethereum Sepolia)`);
-    console.log(`[Worker] Telegraph Contract: ${env.TELEGRAPH_CONTRACT}`);
+    if (process.env.RENDER && env.NODE_ENV !== "production") {
+      console.warn(
+        `[Worker WARNING] RENDER env var is set, but NODE_ENV is '${env.NODE_ENV}' (expected 'production').`
+      );
+    }
     console.log(`[Worker] Sampler Daily Cap: $${env.SAMPLER_DAILY_CAP_USDC} USDC`);
   } catch (err: unknown) {
     console.error("[Worker] Startup validation failed:", err instanceof Error ? err.message : err);
+    process.exit(1);
+  }
+
+  const chainId = parseInt(env.CHAIN_ID, 10) || 84532;
+  const chainName = getChainName(chainId);
+  const networkStr = getCaip2Network(chainId);
+  const rpcUrl =
+    chainId === 84532
+      ? process.env.BASE_SEPOLIA_RPC_URL?.trim() || "https://sepolia.base.org"
+      : process.env.SEPOLIA_RPC_URL?.trim() || "https://rpc.sepolia.org";
+  const rpcHost = (() => {
+    try {
+      return new URL(rpcUrl).host;
+    } catch {
+      return "unknown";
+    }
+  })();
+  const allowlistAddresses = Array.from(
+    new Set(
+      [
+        env.TELEGRAPH_CONTRACT,
+        ...(process.env.TELEGRAPH_PAYTO_ALLOWLIST || "")
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean),
+      ].filter(Boolean)
+    )
+  );
+
+  try {
+    await assertChainConfig({ chainId, rpcUrl });
+  } catch (err: unknown) {
+    console.error(
+      "[Worker] RPC chain self-check failed:",
+      err instanceof Error ? err.message : err
+    );
     process.exit(1);
   }
 
@@ -48,6 +93,14 @@ async function main() {
     );
     process.exit(1);
   }
+
+  console.log("[Worker] Startup Configuration:");
+  console.log(`  Chain: ${chainName} (${chainId}, ${networkStr})`);
+  console.log(`  USDC Address: ${env.USDC_ADDRESS}`);
+  console.log(`  PayTo Allowlist: ${allowlistAddresses.join(", ") || "(none)"}`);
+  console.log(`  RPC Host: ${rpcHost}`);
+  console.log(`  Node URL: ${env.TELEGRAPH_NODE_URL}`);
+  console.log(`  Mode: ${telegraphClient.source} (NODE_ENV=${env.NODE_ENV})`);
 
   // 3. Configure Intents & Validate against Node
   const configuredIntents = parseSamplerIntents(process.env.SAMPLER_INTENTS);

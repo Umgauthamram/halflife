@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from "vitest";
-import { verifySettlementTx } from "./verify.js";
+import { verifySettlementTx, assertChainConfig } from "./verify.js";
 import { encodeEventTopics, parseAbiItem, type PublicClient } from "viem";
 
 const REAL_TX = "0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b";
@@ -194,5 +194,31 @@ describe("verifySettlementTx", () => {
     expect(result.verified).toBe(false);
     expect(result.status).toBe("unverified");
     expect(result.reason).toContain("RPC timeout 504");
+  });
+});
+
+describe("assertChainConfig", () => {
+  it("passes when RPC eth_chainId matches configured chainId", async () => {
+    const stubFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0x14a34" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    await expect(
+      assertChainConfig({ chainId: 84532, rpcUrl: "https://rpc.example", fetchImpl: stubFetch as any })
+    ).resolves.toBeUndefined();
+  });
+
+  it("throws when RPC eth_chainId differs from configured chainId", async () => {
+    const stubFetch = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ jsonrpc: "2.0", id: 1, result: "0xaa36a7" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      })
+    );
+    await expect(
+      assertChainConfig({ chainId: 84532, rpcUrl: "https://rpc.example", fetchImpl: stubFetch as any })
+    ).rejects.toThrow(/RPC chain ID mismatch: expected 84532.*got 11155111/);
   });
 });

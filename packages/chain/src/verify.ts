@@ -42,6 +42,48 @@ export function createBaseSepoliaClient(rpcUrl: string): PublicClient {
   }) as unknown as PublicClient;
 }
 
+export interface AssertChainConfigInput {
+  chainId: number;
+  rpcUrl: string;
+  fetchImpl?: typeof fetch;
+}
+
+/**
+ * Verifies at startup that the configured RPC endpoint responds with the expected eth_chainId.
+ */
+export async function assertChainConfig({
+  chainId,
+  rpcUrl,
+  fetchImpl = fetch,
+}: AssertChainConfigInput): Promise<void> {
+  const res = await fetchImpl(rpcUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      jsonrpc: "2.0",
+      id: 1,
+      method: "eth_chainId",
+      params: [],
+    }),
+  });
+  if (!res.ok) {
+    throw new Error(`RPC eth_chainId check failed with HTTP ${res.status}`);
+  }
+  const data: any = await res.json();
+  if (data?.error) {
+    throw new Error(
+      `RPC eth_chainId returned error: ${data.error.message || JSON.stringify(data.error)}`
+    );
+  }
+  const rawHex = data?.result;
+  const actualChainId = typeof rawHex === "string" ? parseInt(rawHex, 16) : Number(rawHex);
+  if (!Number.isInteger(actualChainId) || actualChainId !== chainId) {
+    throw new Error(
+      `RPC chain ID mismatch: expected ${chainId} (0x${chainId.toString(16)}), got ${actualChainId} (${rawHex})`
+    );
+  }
+}
+
 const transferAbiItem = parseAbiItem(
   "event Transfer(address indexed from, address indexed to, uint256 value)"
 );
