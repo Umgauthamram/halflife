@@ -3,14 +3,14 @@
 > Every answer an agent buys starts going stale the moment it arrives. Half-Life measures how fast, and makes agents re-buy only when the cost of a stale answer is greater than the price of a fresh one.
 
 **Telegraph Hackathon Season II &bull; Track 01: Apps & Agents (Mission 09: Personal Agent)**  
-**Network:** Ethereum Sepolia (`11155111`) &bull; Testnet Funds Only &bull; License: Apache-2.0  
+**Network:** Base Sepolia (`eip155:84532`, Chain ID `84532`) &bull; Testnet Funds Only &bull; License: Apache-2.0  
 **Live Production URL:** [https://halflifes.vercel.app](https://halflifes.vercel.app)  
 **Public Freshness Atlas:** [https://halflifes.vercel.app/atlas](https://halflifes.vercel.app/atlas)  
 **Public Dataset & Merkle Root:** [https://halflifes.vercel.app/api/public/dataset](https://halflifes.vercel.app/api/public/dataset)  
 **System Status:** [https://halflifes.vercel.app/api/public/status](https://halflifes.vercel.app/api/public/status)  
-**Telegraph Contract:** `0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b`  
-**Telegraph Sepolia USDC:** `0xcc194e1a843B658526D0D5C431f670028582Ae17`  
-**Verified On-Chain Purchase:** [Sepolia Etherscan 0xbf2834...](https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b)
+**Telegraph Base Sepolia USDC:** `0x036CbD53842c5426634e7929541eC2318f3dCF7e`  
+**Base Sepolia settlement:** TO BE FILLED BY OPERATOR (Basescan link)  
+**Earlier settlement on Ethereum Sepolia (Nov 16):** [Sepolia Etherscan 0xbf2834...](https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b)
 
 ---
 

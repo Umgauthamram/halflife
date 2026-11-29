@@ -90,12 +90,12 @@ Open `http://localhost:3000` to browse the Freshness Atlas, interactive decision
 ## 5. Costs, Networks & Operational Limitations
 
 ### Network Details
-- **Blockchain Network:** Ethereum Sepolia Testnet (Chain ID: `11155111`)
-- **Telegraph Contract:** `0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b`
+- **Blockchain Network:** Base Sepolia (`eip155:84532`, Chain ID: `84532`)
 - **Telegraph Live Node:** `http://13.237.89.59:7148`
-- **Telegraph Sepolia USDC Token:** `0xcc194e1a843B658526D0D5C431f670028582Ae17`
+- **Telegraph Base Sepolia USDC Token:** `0x036CbD53842c5426634e7929541eC2318f3dCF7e`
 - **Operator Account Wallet:** `0x62D1504960F4F854A25B61649C5f06a9B12BDfc6`
-- **Verified Live Settlement TX:** [`0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b`](https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b)
+- **Base Sepolia settlement:** TO BE FILLED BY OPERATOR (Basescan link)
+- **Earlier settlement on Ethereum Sepolia (Nov 16):** [`0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b`](https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b)
 
 ### Operational Costs
 - **Testnet Oracle Cost:** Metered via HTTP x402 quotes on Sepolia (e.g. 0.01 USDC).
@@ -103,7 +103,7 @@ Open `http://localhost:3000` to browse the Freshness Atlas, interactive decision
 - **Faucet Limits:** Half-Life's budget reservation manager limits each agent to configurable daily caps (e.g. `$1.00 USDC/day`) to protect against faucet exhaustion.
 
 ### Known Limitations
-1. **Testnet Only**: All settlements execute on Ethereum Sepolia (`11155111`) using testnet USDC (`0xcc194e1a843B658526D0D5C431f670028582Ae17`).
+1. **Testnet Only**: Current x402 settlements execute on Base Sepolia (`eip155:84532`) using testnet USDC (`0x036CbD53842c5426634e7929541eC2318f3dCF7e`).
 2. **Plain HTTP Node Endpoint**: The Telegraph testnet node (`http://13.237.89.59:7148`) is plain HTTP.
 3. **Calibration Threshold & Priors**: The sampler needs $\ge 30$ live confirmed samples over $\ge 6$ hours before decay curves are calibrated; uncalibrated curves are labeled **"prior (not measured)"**.
 4. **Intent Catalogue**: Intent names must match the live node catalogue (`FX_NOW_EUR`, `WEATHER_CHECK_TEMPERATURE`, `SANCTIONS_SCREENING_MATCH_GENERAL`); unknown names can return HTTP 200 with a null schema and are rejected by Half-Life.

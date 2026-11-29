@@ -2,13 +2,12 @@
 
 **Hackathon Track**: Track 01 — Apps & Agents  
 **Commercial Mission**: Mission 09: Personal Agent  
-**Target Network**: Ethereum Sepolia (`Chain ID: 11155111`)  
+**Target Network**: Base Sepolia (`eip155:84532`, Chain ID: `84532`)  
 **Live Production URL**: [https://halflifes.vercel.app](https://halflifes.vercel.app)  
 **Public Atlas**: [https://halflifes.vercel.app/atlas](https://halflifes.vercel.app/atlas)  
 **Public Dataset & Merkle Root**: [https://halflifes.vercel.app/api/public/dataset](https://halflifes.vercel.app/api/public/dataset)  
 **Telegraph Node URL**: `http://13.237.89.59:7148`  
-**Telegraph Contract**: `0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b`  
-**Telegraph Sepolia USDC**: `0xcc194e1a843B658526D0D5C431f670028582Ae17`  
+**Telegraph Base Sepolia USDC**: `0x036CbD53842c5426634e7929541eC2318f3dCF7e`  
 
 > **Scope & Intent Note:** Half-Life performs no external actions on the user's behalf; it only returns answers and decisions. Any external effect remains the operator's explicit decision. Intent names must match the live node catalogue (`FX_NOW_EUR`, `WEATHER_CHECK_TEMPERATURE`, `SANCTIONS_SCREENING_MATCH_GENERAL`); unknown names can return HTTP 200 with a null schema and are rejected by Half-Life.
 
@@ -93,13 +92,13 @@ When you make a call to `/api/v1/ask`, the response includes structured fields r
 
 ## 03. Inspect It (Real Telegraph Evidence)
 
-Every purchase is settled through Telegraph's x402 v2 protocol and verified on Ethereum Sepolia.
+Every purchase is settled through Telegraph's x402 v2 protocol on **Base Sepolia (`eip155:84532`)**.
 
 1. **Verify On-Chain Settlement**:
-   Inspect the verified live transaction on Sepolia Etherscan:
-   [https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b](https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b)
-   - **Contract**: `0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b` (Telegraph)
-   - **Payment Asset**: `0xcc194e1a843B658526D0D5C431f670028582Ae17` (USDC)
+   - **Base Sepolia settlement:** TO BE FILLED BY OPERATOR (Basescan link)
+   - **Earlier settlement on Ethereum Sepolia (Nov 16)**:
+     [https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b](https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b)
+   - **Payment Asset (Base Sepolia)**: `0x036CbD53842c5426634e7929541eC2318f3dCF7e` (USDC)
    - **Amount**: `0.010 USDC`
 2. **Inspect the Ledger**:
    Navigate to `/app/ledger` to view every transaction, block confirmation, miner rank, and receipt hash.

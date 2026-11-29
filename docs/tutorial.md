@@ -4,7 +4,7 @@ Autonomous agents query external intelligence repeatedly. Without decay manageme
 
 In this tutorial, you will learn how to integrate the **Half-Life SDK** into an agent to eliminate redundant queries while preventing decisions on expired data.
 
-> **Scope & Intent Note:** Half-Life performs no external actions on the user's behalf; it only returns answers and decisions. Any external effect remains the operator's explicit decision. Intent names must match the live node catalogue (`FX_NOW_EUR`, `WEATHER_CHECK_TEMPERATURE`, `SANCTIONS_SCREENING_MATCH_GENERAL`); unknown names can return HTTP 200 with a null schema and are rejected by Half-Life.
+> **Scope & Intent Note:** Half-Life performs no external actions on the user's behalf; it only returns answers and decisions. Any external effect remains the operator's explicit decision. Current x402 settlement network is **Base Sepolia (`eip155:84532`)** (`0x036CbD53842c5426634e7929541eC2318f3dCF7e`). Base Sepolia settlement: TO BE FILLED BY OPERATOR (Basescan link) — earlier settlement on Ethereum Sepolia (Nov 16): [`0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b`](https://sepolia.etherscan.io/tx/0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b). Intent names must match the live node catalogue (`FX_NOW_EUR`, `WEATHER_CHECK_TEMPERATURE`, `SANCTIONS_SCREENING_MATCH_GENERAL`); unknown names can return HTTP 200 with a null schema and are rejected by Half-Life.
 
 ---
 
