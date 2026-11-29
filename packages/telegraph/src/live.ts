@@ -128,7 +128,12 @@ export class LiveTelegraphClient implements TelegraphClient {
     );
 
     if (!exactOption) {
-      throw new Error("No compatible exact payment option found for eip155:11155111");
+      const available = Array.isArray(accepts)
+        ? accepts.map((a: any) => `${a.scheme || "?"}@${a.network || "?"}`).join(", ")
+        : "none";
+      throw new Error(
+        `No compatible exact payment option found for eip155:11155111 (available: [${available}]; keys: [${Object.keys(challengeData || {}).join(", ")}])`
+      );
     }
 
     // Require exactOption.amount; reject missing, zero, or non-numeric amounts
