@@ -208,6 +208,10 @@ export class LiveTelegraphClient implements TelegraphClient {
       resource: challengeData.resource || askEndpoint,
       eip712Name: exactOption.extra?.name,
       eip712Version: exactOption.extra?.version,
+      maxTimeoutSeconds:
+        typeof exactOption.maxTimeoutSeconds === "number" ? exactOption.maxTimeoutSeconds : undefined,
+      acceptedExtra:
+        exactOption.extra && typeof exactOption.extra === "object" ? exactOption.extra : undefined,
     };
   }
 
@@ -367,8 +371,9 @@ export class LiveTelegraphClient implements TelegraphClient {
 
     const now = Math.floor(Date.now() / 1000);
     const validAfter = BigInt(now - 60);
-    // Cap maxTimeoutSeconds at 120s
-    const validBefore = BigInt(now + 120);
+    // Respect server maxTimeoutSeconds (capped at 120s)
+    const timeoutWindow = Math.min(quote.maxTimeoutSeconds ?? 60, 120);
+    const validBefore = BigInt(now + timeoutWindow);
 
     const authMessage = {
       from: this.account.address,
@@ -397,6 +402,8 @@ export class LiveTelegraphClient implements TelegraphClient {
         payTo: quote.payTo,
         asset: quote.asset,
         amount: quote.amountRaw.toString(),
+        ...(quote.maxTimeoutSeconds !== undefined ? { maxTimeoutSeconds: quote.maxTimeoutSeconds } : {}),
+        ...(quote.acceptedExtra ? { extra: quote.acceptedExtra } : {}),
       },
       payload: {
         signature,
@@ -466,12 +473,17 @@ export class LiveTelegraphClient implements TelegraphClient {
 
       if (
         secondExact &&
-        (secondExact.payTo?.toLowerCase() !== quote.payTo ||
-          secondExact.asset?.toLowerCase() !== quote.asset ||
+        (secondExact.payTo?.toLowerCase() !== quote.payTo.toLowerCase() ||
+          secondExact.asset?.toLowerCase() !== quote.asset.toLowerCase() ||
           BigInt(secondExact.amount || "0") !== quote.amountRaw)
       ) {
         throw new Error("Second 402 challenge differs from quoted terms (payTo, asset, or price changed)");
       }
+
+      const serverErr =
+        typeof secondChallenge?.error === "string" && secondChallenge.error
+          ? `: ${secondChallenge.error}`
+          : "";
 
       return {
         minerId: request.minerId || "unknown",
@@ -490,7 +502,7 @@ export class LiveTelegraphClient implements TelegraphClient {
         amountRaw: quote.amountRaw,
         asset: quote.asset,
         payer: this.account.address,
-        error: "Server returned second 402 challenge after payment submission",
+        error: `Server returned second 402 challenge after payment submission${serverErr}`,
       };
     }
 

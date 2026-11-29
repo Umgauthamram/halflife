@@ -20,6 +20,8 @@ export interface TelegraphQuote {
   resource: string;
   eip712Name?: string;
   eip712Version?: string;
+  maxTimeoutSeconds?: number;
+  acceptedExtra?: Record<string, unknown>;
 }
 
 export interface TelegraphReceipt {
