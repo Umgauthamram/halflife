@@ -13,12 +13,16 @@ export function createTelegraphClient(): TelegraphClient {
     return new MockTelegraphClient();
   }
 
-  const rawPk = process.env.metamask_private_key || process.env.OPERATOR_PRIVATE_KEY || "";
+  const rawPk =
+    process.env.TELEGRAPH_WALLET_PRIVATE_KEY ||
+    process.env.metamask_private_key ||
+    process.env.OPERATOR_PRIVATE_KEY ||
+    "";
   const pk = (rawPk.startsWith("0x") ? rawPk : `0x${rawPk}`) as `0x${string}`;
 
   if (!pk || pk === "0x") {
     throw new Error(
-      "Missing operator private key (metamask_private_key or OPERATOR_PRIVATE_KEY) for live Telegraph client"
+      "Missing wallet private key (TELEGRAPH_WALLET_PRIVATE_KEY or metamask_private_key) for live Telegraph client"
     );
   }
 
