@@ -5,7 +5,7 @@ import { getDb } from "../../../../lib/mongodb";
 import { authenticateApiKey } from "../../../../lib/api-key";
 import { decide, type CachedAnswer } from "@half-life/governor";
 import { createTelegraphClient, type TelegraphReceipt } from "@half-life/telegraph";
-import { verifySettlementTx, createSepoliaClient } from "@half-life/chain";
+import { verifySettlementTx, createBaseSepoliaClient } from "@half-life/chain";
 import { normalizeAnswerValue, type AtlasStats } from "@half-life/shared";
 
 async function verifyReceiptOnChain(
@@ -17,9 +17,11 @@ async function verifyReceiptOnChain(
     return { verificationStatus: "unverified" };
   }
   try {
-    const sepoliaClient = createSepoliaClient(process.env.SEPOLIA_RPC_URL || "https://rpc.sepolia.org");
-    const vResult = await verifySettlementTx(sepoliaClient, receipt.txHash as `0x${string}`, {
-      usdc: quote.asset || process.env.USDC_ADDRESS || "0xcc194e1a843B658526D0D5C431f670028582Ae17",
+    const baseSepoliaClient = createBaseSepoliaClient(
+      process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL || "https://sepolia.base.org"
+    );
+    const vResult = await verifySettlementTx(baseSepoliaClient, receipt.txHash as `0x${string}`, {
+      usdc: quote.asset || process.env.USDC_ADDRESS || "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
       payer,
       payTo: quote.payTo || process.env.TELEGRAPH_CONTRACT || "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b",
       amountRaw: quote.amountRaw,

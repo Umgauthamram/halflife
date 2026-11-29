@@ -25,8 +25,8 @@ export function createTelegraphClient(): TelegraphClient {
   return new LiveTelegraphClient({
     nodeUrl: process.env.TELEGRAPH_NODE_URL || "http://13.237.89.59:7148",
     privateKey: pk,
-    rpcUrl: process.env.SEPOLIA_RPC_URL,
+    rpcUrl: process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL,
     telegraphContract: process.env.TELEGRAPH_CONTRACT,
-    usdcContract: process.env.USDC_ADDRESS || "0xcc194e1a843B658526D0D5C431f670028582Ae17",
+    usdcContract: process.env.USDC_ADDRESS || "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
   });
 }

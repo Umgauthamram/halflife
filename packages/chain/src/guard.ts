@@ -8,6 +8,7 @@ export class ChainGuardError extends Error {
 }
 
 export const SEPOLIA_CHAIN_ID = 11155111;
+export const BASE_SEPOLIA_CHAIN_ID = 84532;
 export const MAX_UINT256 = BigInt("0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff");
 
 export interface ChainGuardConfig {

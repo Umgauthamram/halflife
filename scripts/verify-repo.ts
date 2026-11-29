@@ -15,6 +15,7 @@ export interface FileEntry {
 }
 
 const CANONICAL_USDC = "0xcc194e1a843b658526d0d5c431f670028582ae17";
+const BASE_SEPOLIA_USDC = "0x036cbd53842c5426634e7929541ec2318f3dcf7e";
 const TELEGRAPH_CONTRACT = "0x3624eb012b5e998bb57b6be6c9cfc9c4bc5eb99b";
 const ALLOWED_REAL_TX = "0xbf283485aacb2e2964bf53fbd7eba05e080e710a77a756711a3f596a78989c1b";
 
@@ -164,6 +165,7 @@ export function checkUsdcAddresses(files: FileEntry[]): Violation[] {
           const lowerAddr = addr.toLowerCase();
           if (
             lowerAddr !== CANONICAL_USDC &&
+            lowerAddr !== BASE_SEPOLIA_USDC &&
             lowerAddr !== TELEGRAPH_CONTRACT &&
             lowerAddr !== "0x0000000000000000000000000000000000000000" &&
             lowerAddr !== "0x000000000000000000000000000000000000dead"

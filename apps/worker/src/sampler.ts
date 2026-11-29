@@ -2,7 +2,7 @@ import type { Db } from "mongodb";
 import type { TelegraphClient } from "@half-life/telegraph";
 import {
   verifySettlementTx,
-  createSepoliaClient,
+  createBaseSepoliaClient,
   type ExpectedSettlement,
   type VerificationResult,
 } from "@half-life/chain";
@@ -13,7 +13,7 @@ import { updateDecayEstimates } from "./decay-estimator.js";
 
 export { normalizeAnswerValue };
 
-const DEFAULT_USDC_ADDRESS = "0xcc194e1a843B658526D0D5C431f670028582Ae17";
+const DEFAULT_USDC_ADDRESS = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
 const DEFAULT_TELEGRAPH_CONTRACT = "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b";
 
 export type SettlementVerifier = (
@@ -27,8 +27,8 @@ export interface SamplerDependencies {
 }
 
 export function createDefaultSettlementVerifier(): SettlementVerifier {
-  const rpcUrl = process.env.SEPOLIA_RPC_URL || "https://rpc.sepolia.org";
-  const client = createSepoliaClient(rpcUrl);
+  const rpcUrl = process.env.BASE_SEPOLIA_RPC_URL || process.env.SEPOLIA_RPC_URL || "https://sepolia.base.org";
+  const client = createBaseSepoliaClient(rpcUrl);
   return (txHash: Hash, expected: ExpectedSettlement) =>
     verifySettlementTx(client, txHash, expected);
 }

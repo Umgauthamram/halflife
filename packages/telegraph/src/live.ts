@@ -4,7 +4,7 @@ import {
   type PrivateKeyAccount,
 } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
-import { sepolia } from "viem/chains";
+import { baseSepolia, sepolia } from "viem/chains";
 import crypto from "node:crypto";
 import type { Miner } from "@half-life/shared";
 import { guardTransaction, type ChainGuardConfig } from "@half-life/chain";
@@ -14,6 +14,7 @@ import { validateAnswerForIntent } from "./schemas.js";
 export interface LiveTelegraphConfig {
   nodeUrl: string;
   privateKey: `0x${string}`;
+  chainId?: number;
   rpcUrl?: string;
   telegraphContract?: string;
   usdcContract?: string;
@@ -25,6 +26,8 @@ export class LiveTelegraphClient implements TelegraphClient {
   private nodeUrl: string;
   private account: PrivateKeyAccount;
   private walletClient: ReturnType<typeof createWalletClient>;
+  private chainId: number;
+  private network: string;
   private telegraphContract: string;
   private usdcContract: string;
   private payToAllowlist: string[];
@@ -32,14 +35,25 @@ export class LiveTelegraphClient implements TelegraphClient {
   constructor(config: LiveTelegraphConfig) {
     this.nodeUrl = config.nodeUrl.replace(/\/+$/, "");
     this.account = privateKeyToAccount(config.privateKey);
+    this.chainId = config.chainId ?? 84532;
+    this.network = `eip155:${this.chainId}`;
+    const chain = this.chainId === 84532 ? baseSepolia : sepolia;
+    const defaultRpcUrl =
+      this.chainId === 84532 ? "https://sepolia.base.org" : "https://rpc.sepolia.org";
+
     this.walletClient = createWalletClient({
       account: this.account,
-      chain: sepolia,
-      transport: http(config.rpcUrl || "https://rpc.sepolia.org"),
+      chain,
+      transport: http(config.rpcUrl || defaultRpcUrl),
     });
 
+    const defaultUsdc =
+      this.chainId === 84532
+        ? "0x036CbD53842c5426634e7929541eC2318f3dCF7e"
+        : "0xcc194e1a843B658526D0D5C431f670028582Ae17";
+
     this.telegraphContract = (config.telegraphContract || "0x3624EB012B5E998BB57B6bE6C9Cfc9c4bc5eb99b").toLowerCase();
-    this.usdcContract = (config.usdcContract || process.env.USDC_ADDRESS || "0xcc194e1a843B658526D0D5C431f670028582Ae17").toLowerCase();
+    this.usdcContract = (config.usdcContract || process.env.USDC_ADDRESS || defaultUsdc).toLowerCase();
 
     const envAllowlist = (process.env.TELEGRAPH_PAYTO_ALLOWLIST || "")
       .split(",")
@@ -103,7 +117,7 @@ export class LiveTelegraphClient implements TelegraphClient {
         priceUsdc: 0.0,
         payTo: this.telegraphContract,
         asset: this.usdcContract,
-        network: "eip155:11155111",
+        network: this.network,
         amountRaw: 0n,
         resource: askEndpoint,
       };
@@ -124,7 +138,7 @@ export class LiveTelegraphClient implements TelegraphClient {
 
     const accepts = challengeData.accepts || [];
     const exactOption = accepts.find(
-      (a: any) => a.network === "eip155:11155111" && a.scheme === "exact"
+      (a: any) => a.network === this.network && a.scheme === "exact"
     );
 
     if (!exactOption) {
@@ -132,7 +146,7 @@ export class LiveTelegraphClient implements TelegraphClient {
         ? accepts.map((a: any) => `${a.scheme || "?"}@${a.network || "?"}`).join(", ")
         : "none";
       throw new Error(
-        `No compatible exact payment option found for eip155:11155111 (available: [${available}]; keys: [${Object.keys(challengeData || {}).join(", ")}])`
+        `No compatible exact payment option found for ${this.network} (available: [${available}]; keys: [${Object.keys(challengeData || {}).join(", ")}])`
       );
     }
 
@@ -168,14 +182,14 @@ export class LiveTelegraphClient implements TelegraphClient {
 
     // Build guard allowlists from CONFIG ONLY, never from challenge
     const guardConfig: ChainGuardConfig = {
-      allowedChainId: 11155111,
+      allowedChainId: this.chainId,
       allowedDestinations: this.payToAllowlist,
       allowedTokens: [this.usdcContract],
     };
 
     guardTransaction(
       {
-        chainId: 11155111,
+        chainId: this.chainId,
         to: payTo,
         token: asset,
         tokenAmount: amountRaw,
@@ -192,6 +206,8 @@ export class LiveTelegraphClient implements TelegraphClient {
       network: exactOption.network,
       amountRaw,
       resource: challengeData.resource || askEndpoint,
+      eip712Name: exactOption.extra?.name,
+      eip712Version: exactOption.extra?.version,
     };
   }
 
@@ -328,9 +344,9 @@ export class LiveTelegraphClient implements TelegraphClient {
 
     // 2. Sign EIP-712 TransferWithAuthorization
     const domain = {
-      name: "USD Coin",
-      version: "2",
-      chainId: 11155111,
+      name: quote.eip712Name || (this.chainId === 84532 ? "USDC" : "USD Coin"),
+      version: quote.eip712Version || "2",
+      chainId: this.chainId,
       verifyingContract: quote.asset as `0x${string}`,
     };
 
@@ -445,7 +461,7 @@ export class LiveTelegraphClient implements TelegraphClient {
       } catch {}
 
       const secondExact = secondChallenge?.accepts?.find(
-        (a: any) => a.network === "eip155:11155111" && a.scheme === "exact"
+        (a: any) => a.network === this.network && a.scheme === "exact"
       );
 
       if (

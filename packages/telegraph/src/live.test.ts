@@ -12,6 +12,7 @@ describe("LiveTelegraphClient x402 Security & Robustness", () => {
     client = new LiveTelegraphClient({
       nodeUrl: "http://mock-node:7148",
       privateKey: TEST_PRIVATE_KEY,
+      chainId: 11155111,
       telegraphContract: TELEGRAPH_CONTRACT,
       usdcContract: USDC_CONTRACT,
     });
@@ -467,5 +468,62 @@ describe("LiveTelegraphClient x402 Security & Robustness", () => {
 
     expect(receipt.outcome).toBe("failed");
     expect(receipt.error).toMatch(/without a usable schema or answer/);
+  });
+
+  it("14. defaults to Base Sepolia exact@eip155:84532 with extra.name USDC", async () => {
+    const baseClient = new LiveTelegraphClient({
+      nodeUrl: "http://mock-node:7148",
+      privateKey: TEST_PRIVATE_KEY,
+      telegraphContract: TELEGRAPH_CONTRACT,
+    });
+    const baseUsdc = "0x036cbd53842c5426634e7929541ec2318f3dcf7e";
+
+    const fetchMock = vi.fn();
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          x402Version: 2,
+          resource: "http://mock-node:7148/engine/v1/ask",
+          accepts: [
+            {
+              network: "eip155:84532",
+              scheme: "exact",
+              payTo: TELEGRAPH_CONTRACT,
+              asset: baseUsdc,
+              amount: "10000",
+              extra: { name: "USDC", version: "2" },
+            },
+          ],
+        }),
+        { status: 402, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          result: { pair: "EUR/USD", rate: 1.0854, timestamp: Date.now() },
+        }),
+        {
+          status: 200,
+          headers: {
+            "Content-Type": "application/json",
+            "payment-response": Buffer.from(JSON.stringify({ transaction: "0x" + "a".repeat(64) })).toString("base64"),
+          },
+        }
+      )
+    );
+    global.fetch = fetchMock;
+
+    const receipt = await baseClient.ask({
+      intent: "FX_NOW_EUR",
+      params: { currency: "EUR" },
+      maxPriceUsdc: 0.05,
+      paymentMode: "x402",
+      requestId: "req_base_sepolia",
+    });
+
+    expect(receipt.outcome).toBe("paid");
+    expect(receipt.asset).toBe(baseUsdc);
+    expect(receipt.txHash).toBe("0x" + "a".repeat(64));
   });
 });

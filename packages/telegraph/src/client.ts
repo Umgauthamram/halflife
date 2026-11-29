@@ -18,6 +18,8 @@ export interface TelegraphQuote {
   network: string;
   amountRaw: bigint;
   resource: string;
+  eip712Name?: string;
+  eip712Version?: string;
 }
 
 export interface TelegraphReceipt {

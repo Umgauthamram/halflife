@@ -7,7 +7,9 @@ import {
   type Hash,
   type PublicClient,
 } from "viem";
-import { sepolia } from "viem/chains";
+import { baseSepolia, sepolia } from "viem/chains";
+
+export const BASE_SEPOLIA_USDC = "0x036CbD53842c5426634e7929541eC2318f3dCF7e";
 
 export interface ExpectedSettlement {
   usdc: string;
@@ -31,6 +33,13 @@ export function createSepoliaClient(rpcUrl: string): PublicClient {
     chain: sepolia,
     transport: http(rpcUrl),
   });
+}
+
+export function createBaseSepoliaClient(rpcUrl: string): PublicClient {
+  return createPublicClient({
+    chain: baseSepolia,
+    transport: http(rpcUrl),
+  }) as unknown as PublicClient;
 }
 
 const transferAbiItem = parseAbiItem(
