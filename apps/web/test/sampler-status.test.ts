@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeSamplerState, summarizeSampleVerifications, formatPublicStatusNetwork } from "../lib/sampler-status";
+import {
+  computeSamplerState,
+  summarizeSampleVerifications,
+  formatPublicStatusNetwork,
+  extractHeartbeatDiagnostics,
+} from "../lib/sampler-status";
 
 describe("computeSamplerState", () => {
   const now = 1_700_000_000_000;
@@ -223,5 +228,22 @@ describe("summarizeSampleVerifications", () => {
     expect(baseSummary.liveSamples).toBe(1);
     expect(baseSummary.confirmedSamples).toBe(1);
     expect(baseSummary.lastVerifiedTx).toBe("0xbasesepolia");
+  });
+
+  it("extracts quoteFailuresByReason and lastError for /api/public/status", () => {
+    expect(extractHeartbeatDiagnostics(null)).toEqual({
+      quoteFailuresByReason: {},
+      lastError: null,
+    });
+
+    expect(
+      extractHeartbeatDiagnostics({
+        quoteFailuresByReason: { no_compatible_miner: 3, network_option_missing: 5 },
+        lastError: "no_compatible_miner=3, network_option_missing=5",
+      })
+    ).toEqual({
+      quoteFailuresByReason: { no_compatible_miner: 3, network_option_missing: 5 },
+      lastError: "no_compatible_miner=3, network_option_missing=5",
+    });
   });
 });

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { sampleIntent, reverifyPendingSamples, type SettlementVerifier } from "./sampler.js";
+import {
+  sampleIntent,
+  reverifyPendingSamples,
+  classifyQuoteError,
+  computeRoundHeartbeatUpdate,
+  MINER_COOLDOWN_MS,
+  type SettlementVerifier,
+} from "./sampler.js";
 import { updateDecayEstimates } from "./decay-estimator.js";
 import type { TelegraphClient } from "@half-life/telegraph";
 
@@ -416,5 +423,127 @@ describe("Sampler on-chain verification & re-verification", () => {
         .filter((c) => c.intent === "SANCTIONS_SCREENING_MATCH_GENERAL")
         .every((c) => c.params.name === "Acme International" && !("entity" in c.params))
     ).toBe(true);
+  });
+
+  it("classifies production quote error strings accurately", () => {
+    expect(classifyQuoteError(new Error("Payment destination '0xabc' is not in allowlist"))).toBe("allowlist");
+    expect(
+      classifyQuoteError(
+        new Error(
+          'Telegraph quote failed with status 503: {"error":"no_compatible_miner","intent":"WEATHER_CHECK_TEMPERATURE"}'
+        )
+      )
+    ).toBe("no_compatible_miner");
+    expect(classifyQuoteError(new Error("No compatible exact payment option found for eip155:84532"))).toBe(
+      "network_option_missing"
+    );
+    expect(classifyQuoteError(new Error("Payment token '0x123' is not configured USDC (0x456)"))).toBe("asset");
+    expect(classifyQuoteError(new Error("Required payment 60000 micro-USDC exceeds per-ask cap 50000"))).toBe("cap");
+    expect(classifyQuoteError(new Error("Telegraph quote failed with status 502: Bad Gateway"))).toBe("http_5xx");
+    const timeoutErr = new Error("The operation was aborted due to timeout");
+    timeoutErr.name = "TimeoutError";
+    expect(classifyQuoteError(timeoutErr)).toBe("timeout");
+    expect(classifyQuoteError(new Error("Unexpected socket hang up"))).toBe("other");
+  });
+
+  it("caps quote attempts at 8 miners per round and cools down no_compatible_miner for 60 minutes", async () => {
+    const db = makeInMemoryDb();
+    const cooldownMap = new Map<string, number>();
+    const quotedIds: string[] = [];
+
+    const client: TelegraphClient = {
+      source: "live",
+      async listIntents() {
+        return ["FX_NOW_EUR"];
+      },
+      async listMiners() {
+        return Array.from({ length: 12 }, (_, i) => ({
+          id: `m${i + 1}`,
+          name: `miner-${i + 1}`,
+          address: "0x1",
+          rank: i + 1,
+        }));
+      },
+      async quote(req) {
+        quotedIds.push(req.minerId || "");
+        if (req.minerId === "m1") {
+          throw new Error('Telegraph quote failed with status 503: {"error":"no_compatible_miner"}');
+        }
+        throw new Error("No compatible exact payment option found for eip155:84532");
+      },
+      async ask() {
+        throw new Error("should not be called");
+      },
+    };
+
+    const t0 = new Date("2026-11-29T10:00:00Z");
+    const res1 = await sampleIntent(db, client, "FX_NOW_EUR", "system_sampler", DEFAULT_POLICY, {
+      now: () => t0,
+      cooldownMap,
+    });
+    expect(quotedIds).toHaveLength(8);
+    expect(res1.quotedCount).toBe(0);
+    expect(res1.quoteFailuresByReason).toEqual({
+      no_compatible_miner: 1,
+      network_option_missing: 7,
+    });
+
+    // 30 minutes later: m1 is skipped via cooldown, m9 enters the top-8 eligible list
+    quotedIds.length = 0;
+    const t30 = new Date(t0.getTime() + 30 * 60 * 1000);
+    await sampleIntent(db, client, "FX_NOW_EUR", "system_sampler", DEFAULT_POLICY, {
+      now: () => t30,
+      cooldownMap,
+    });
+    expect(quotedIds).not.toContain("m1");
+    expect(quotedIds).toContain("m9");
+
+    // 61 minutes later: m1 cooldown expired and m1 is retried
+    quotedIds.length = 0;
+    const t61 = new Date(t0.getTime() + MINER_COOLDOWN_MS + 60_000);
+    await sampleIntent(db, client, "FX_NOW_EUR", "system_sampler", DEFAULT_POLICY, {
+      now: () => t61,
+      cooldownMap,
+    });
+    expect(quotedIds[0]).toBe("m1");
+  });
+
+  it("updates heartbeat consecutiveFailures and lastError across failing and succeeding rounds", () => {
+    const t1 = new Date("2026-11-29T10:00:00Z");
+    const failedRound = computeRoundHeartbeatUpdate(
+      { consecutiveFailures: 1, lastSuccessAt: null },
+      [
+        {
+          intent: "FX_NOW_EUR",
+          quotedCount: 0,
+          samplesCount: 0,
+          quoteFailuresByReason: { no_compatible_miner: 2, network_option_missing: 6 },
+        },
+      ],
+      t1
+    );
+    expect(failedRound.consecutiveFailures).toBe(2);
+    expect(failedRound.lastError).toBe("no_compatible_miner=2, network_option_missing=6");
+    expect(failedRound.quoteFailuresByReason).toEqual({
+      no_compatible_miner: 2,
+      network_option_missing: 6,
+    });
+
+    const t2 = new Date("2026-11-29T10:10:00Z");
+    const recoveredRound = computeRoundHeartbeatUpdate(
+      { consecutiveFailures: failedRound.consecutiveFailures, lastSuccessAt: null },
+      [
+        {
+          intent: "FX_NOW_EUR",
+          quotedCount: 2,
+          samplesCount: 2,
+          quoteFailuresByReason: {},
+        },
+      ],
+      t2
+    );
+    expect(recoveredRound.consecutiveFailures).toBe(0);
+    expect(recoveredRound.lastError).toBeNull();
+    expect(recoveredRound.lastSuccessAt).toEqual(t2);
   });
 });

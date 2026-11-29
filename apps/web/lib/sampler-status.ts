@@ -5,6 +5,26 @@ export function formatPublicStatusNetwork(chainId: number): string {
   return getChainNetworkLabel(chainId);
 }
 
+export function extractHeartbeatDiagnostics(heartbeatDoc: Record<string, any> | null | undefined): {
+  quoteFailuresByReason: Record<string, number>;
+  lastError: string | null;
+} {
+  const raw = heartbeatDoc?.quoteFailuresByReason;
+  const quoteFailuresByReason: Record<string, number> = {};
+  if (raw && typeof raw === "object" && !Array.isArray(raw)) {
+    for (const [k, v] of Object.entries(raw)) {
+      if (typeof v === "number" && Number.isFinite(v)) {
+        quoteFailuresByReason[k] = v;
+      }
+    }
+  }
+  const lastError =
+    typeof heartbeatDoc?.lastError === "string" && heartbeatDoc.lastError.length > 0
+      ? heartbeatDoc.lastError
+      : null;
+  return { quoteFailuresByReason, lastError };
+}
+
 export interface SamplerHeartbeatInput {
   lastLoopAt?: Date | string | number | null;
   consecutiveFailures?: number;

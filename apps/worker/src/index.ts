@@ -8,7 +8,12 @@ import {
 import { assertChainConfig } from "@half-life/chain";
 import { MongoClient } from "mongodb";
 import { createTelegraphClient } from "@half-life/telegraph";
-import { sampleIntent, reverifyPendingSamples } from "./sampler.js";
+import {
+  sampleIntent,
+  reverifyPendingSamples,
+  computeRoundHeartbeatUpdate,
+  type RoundIntentOutcome,
+} from "./sampler.js";
 import http from "node:http";
 import dotenv from "dotenv";
 
@@ -179,11 +184,17 @@ async function main() {
         );
       }
 
-      let anySuccess = false;
       let dailyCapReached = false;
+      const roundResults: RoundIntentOutcome[] = [];
       for (const intent of configuredIntents) {
         console.log(`[Worker] Sampling intent: ${intent}...`);
         const result = await sampleIntent(db, telegraphClient, intent, "system_sampler", samplerPolicy);
+        roundResults.push({
+          intent,
+          quotedCount: result.quotedCount,
+          samplesCount: result.samplesCount,
+          quoteFailuresByReason: result.quoteFailuresByReason,
+        });
         if (result.dailyCapReached) {
           dailyCapReached = true;
           console.warn("[Worker] Daily cap reached. Pausing sampler.");
@@ -191,15 +202,17 @@ async function main() {
         }
         if (result.samplesCount > 0) {
           console.log(`[Worker] Collected ${result.samplesCount} samples for ${intent}`);
-          anySuccess = true;
         }
       }
 
-      if (anySuccess) {
-        lastSuccessAt = new Date();
-        consecutiveFailures = 0;
-        lastError = null;
-      }
+      const hbUpdate = computeRoundHeartbeatUpdate(
+        { consecutiveFailures, lastSuccessAt },
+        roundResults,
+        new Date()
+      );
+      consecutiveFailures = hbUpdate.consecutiveFailures;
+      lastSuccessAt = hbUpdate.lastSuccessAt;
+      lastError = hbUpdate.lastError;
 
       await db.collection("sampler_heartbeat").updateOne(
         { id: "worker_heartbeat" },
@@ -209,6 +222,7 @@ async function main() {
             lastSuccessAt,
             consecutiveFailures,
             lastError,
+            quoteFailuresByReason: hbUpdate.quoteFailuresByReason,
             runningIntents: configuredIntents,
             samplerIntervalMs,
             paused: dailyCapReached,

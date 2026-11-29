@@ -21,10 +21,99 @@ export type SettlementVerifier = (
   expected: ExpectedSettlement
 ) => Promise<VerificationResult>;
 
+export type QuoteFailureClass =
+  | "allowlist"
+  | "asset"
+  | "network_option_missing"
+  | "cap"
+  | "no_compatible_miner"
+  | "http_5xx"
+  | "timeout"
+  | "other";
+
+export const MINER_COOLDOWN_MS = 60 * 60 * 1000; // 60 minutes
+export const MAX_MINERS_PER_INTENT_ROUND = 8;
+
+const defaultMinerCooldowns = new Map<string, number>();
+
+export function classifyQuoteError(err: unknown): QuoteFailureClass {
+  const msg = err instanceof Error ? err.message : String(err);
+  const name = err instanceof Error ? err.name : "";
+  if (/not in allowlist|allowlist/i.test(msg)) return "allowlist";
+  if (/not configured USDC|payment token/i.test(msg)) return "asset";
+  if (/No compatible exact payment option/i.test(msg)) return "network_option_missing";
+  if (/exceeds per-ask cap/i.test(msg)) return "cap";
+  if (/no_compatible_miner/i.test(msg)) return "no_compatible_miner";
+  if (/status 5\d\d|HTTP 5\d\d|\b50[0-9]\b/i.test(msg)) return "http_5xx";
+  if (/timeout|timed out|AbortError|ETIMEDOUT/i.test(msg) || name === "TimeoutError" || name === "AbortError") {
+    return "timeout";
+  }
+  return "other";
+}
+
 export interface SamplerDependencies {
   verifyTx?: SettlementVerifier;
   now?: () => Date;
   chainId?: number;
+  cooldownMap?: Map<string, number>;
+}
+
+export interface RoundIntentOutcome {
+  intent: string;
+  quotedCount: number;
+  samplesCount: number;
+  quoteFailuresByReason: Partial<Record<QuoteFailureClass, number>>;
+}
+
+export function computeRoundHeartbeatUpdate(
+  prev: { consecutiveFailures: number; lastSuccessAt: Date | null },
+  roundResults: RoundIntentOutcome[],
+  now: Date
+): {
+  consecutiveFailures: number;
+  lastSuccessAt: Date | null;
+  lastError: string | null;
+  quoteFailuresByReason: Record<string, number>;
+} {
+  const quoteFailuresByReason: Record<string, number> = {};
+  for (const r of roundResults) {
+    for (const [cls, count] of Object.entries(r.quoteFailuresByReason || {})) {
+      if (typeof count === "number" && count > 0) {
+        quoteFailuresByReason[cls] = (quoteFailuresByReason[cls] || 0) + count;
+      }
+    }
+  }
+
+  const anyIntentSucceeded = roundResults.some((r) => r.samplesCount > 0 || r.quotedCount > 0);
+  const anyIntentZeroQuoted = roundResults.some((r) => r.quotedCount === 0);
+
+  if (anyIntentSucceeded) {
+    return {
+      consecutiveFailures: 0,
+      lastSuccessAt: now,
+      lastError: null,
+      quoteFailuresByReason,
+    };
+  }
+
+  if (anyIntentZeroQuoted) {
+    const summaryParts = Object.entries(quoteFailuresByReason).map(([cls, count]) => `${cls}=${count}`);
+    const lastError =
+      summaryParts.length > 0 ? summaryParts.join(", ") : "no_quoted_miners=0";
+    return {
+      consecutiveFailures: prev.consecutiveFailures + 1,
+      lastSuccessAt: prev.lastSuccessAt,
+      lastError,
+      quoteFailuresByReason,
+    };
+  }
+
+  return {
+    consecutiveFailures: prev.consecutiveFailures,
+    lastSuccessAt: prev.lastSuccessAt,
+    lastError: null,
+    quoteFailuresByReason,
+  };
 }
 
 export function createDefaultSettlementVerifier(
@@ -184,12 +273,19 @@ export async function sampleIntent(
   systemAgentId: string,
   samplerPolicy: AgentPolicy,
   deps: SamplerDependencies = {}
-): Promise<{ samplesCount: number; noiseMeasurement?: SampleDisagreement; dailyCapReached?: boolean }> {
+): Promise<{
+  samplesCount: number;
+  quotedCount: number;
+  quoteFailuresByReason: Partial<Record<QuoteFailureClass, number>>;
+  noiseMeasurement?: SampleDisagreement;
+  dailyCapReached?: boolean;
+}> {
   // 1. Acquire Distributed Lock with 2-minute TTL
   const lockKey = `sampler_${intent}`;
   const now = deps.now ? deps.now() : new Date();
   const chainId = deps.chainId ?? getConfiguredChainId();
   const verifyTx = deps.verifyTx ?? createDefaultSettlementVerifier(chainId);
+  const cooldownMap = deps.cooldownMap ?? defaultMinerCooldowns;
   const lockExpire = new Date(now.getTime() + 2 * 60 * 1000);
 
   const lockRes = await db.collection("sampler_locks").findOneAndUpdate(
@@ -205,7 +301,7 @@ export async function sampleIntent(
 
   if (!lockRes) {
     console.log(`[Sampler] Intent ${intent} is currently locked by another worker.`);
-    return { samplesCount: 0 };
+    return { samplesCount: 0, quotedCount: 0, quoteFailuresByReason: {} };
   }
 
   try {
@@ -216,7 +312,7 @@ export async function sampleIntent(
         reason: "NO_MINERS_AVAILABLE",
         ts: now,
       });
-      return { samplesCount: 0 };
+      return { samplesCount: 0, quotedCount: 0, quoteFailuresByReason: {} };
     }
 
     // Determine query params per intent (matching Telegraph node v3 schemas)
@@ -225,16 +321,31 @@ export async function sampleIntent(
     else if (intent.startsWith("WEATHER")) params = { location: "London" };
     else if (intent.startsWith("SANCTIONS")) params = { name: "Acme International" };
 
-    // 2. Find up to 2 compatible miners that return a valid Sepolia x402 quote
+    // Filter out miners currently in 60-minute no_compatible_miner cooldown and cap at 8 per round
+    const nowMs = now.getTime();
+    const eligibleMiners: typeof miners = [];
+    for (const m of miners) {
+      const key = `${intent}:${m.id}`;
+      const until = cooldownMap.get(key);
+      if (until !== undefined) {
+        if (until > nowMs) continue;
+        cooldownMap.delete(key);
+      }
+      eligibleMiners.push(m);
+      if (eligibleMiners.length >= MAX_MINERS_PER_INTENT_ROUND) break;
+    }
+
+    // 2. Find up to 2 compatible miners that return a valid x402 quote
     const quotedMiners: Array<{
       miner: (typeof miners)[number];
       requestId: string;
       quote: Awaited<ReturnType<TelegraphClient["quote"]>>;
     }> = [];
+    const quoteFailuresByReason: Partial<Record<QuoteFailureClass, number>> = {};
 
-    for (const miner of miners) {
+    for (const miner of eligibleMiners) {
       if (quotedMiners.length >= 2) break;
-      const requestId = `sample_${intent}_${miner.id}_${now.getTime()}`;
+      const requestId = `sample_${intent}_${miner.id}_${nowMs}`;
       try {
         const quote = await client.quote({
           intent,
@@ -246,8 +357,19 @@ export async function sampleIntent(
         });
         quotedMiners.push({ miner, requestId, quote });
       } catch (quoteErr) {
-        console.warn(`[Sampler] Quote failed for miner ${miner.id} (${intent}):`, quoteErr);
+        const cls = classifyQuoteError(quoteErr);
+        quoteFailuresByReason[cls] = (quoteFailuresByReason[cls] || 0) + 1;
+        if (cls === "no_compatible_miner") {
+          cooldownMap.set(`${intent}:${miner.id}`, nowMs + MINER_COOLDOWN_MS);
+        }
       }
+    }
+
+    const failureParts = Object.entries(quoteFailuresByReason).map(([k, v]) => `${k}=${v}`);
+    if (failureParts.length > 0) {
+      console.warn(
+        `[Sampler] ${intent} quote summary: quoted=${quotedMiners.length}, failures={${failureParts.join(", ")}}`
+      );
     }
 
     // 3. Purchase from the compatible quoted miners concurrently
@@ -407,7 +529,13 @@ export async function sampleIntent(
       console.warn(`[Sampler] Could not update decay estimates for ${intent}:`, err);
     });
 
-    return { samplesCount: collected.length, noiseMeasurement, dailyCapReached };
+    return {
+      samplesCount: collected.length,
+      quotedCount: quotedMiners.length,
+      quoteFailuresByReason,
+      noiseMeasurement,
+      dailyCapReached,
+    };
   } finally {
     // Release Lock
     await db.collection("sampler_locks").deleteOne({ lockKey });

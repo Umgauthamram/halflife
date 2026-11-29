@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getDb } from "../../../../lib/mongodb";
-import { computeSamplerState, selectMerkleAndLastVerifiedTx, formatPublicStatusNetwork } from "../../../../lib/sampler-status";
+import {
+  computeSamplerState,
+  selectMerkleAndLastVerifiedTx,
+  formatPublicStatusNetwork,
+  extractHeartbeatDiagnostics,
+} from "../../../../lib/sampler-status";
 import { getPublicDatasetFilter } from "../../../../lib/dataset-filter";
 import { estimateDailySpendUsdc, parseSamplerIntents, getConfiguredChainId } from "@half-life/shared";
 
@@ -115,6 +120,8 @@ export async function GET() {
       priceUsdc: lastKnownPrice,
     });
 
+    const { quoteFailuresByReason, lastError } = extractHeartbeatDiagnostics(heartbeatDoc as any);
+
     return NextResponse.json(
       {
         service: "half-life-atlas",
@@ -132,6 +139,8 @@ export async function GET() {
           lastSampleAt,
           secondsSinceLastSample,
           consecutiveFailures: heartbeatDoc?.consecutiveFailures ?? 0,
+          lastError,
+          quoteFailuresByReason,
           liveSamples: liveSamplesCount,
           confirmedSamples: confirmedSamplesCount,
           unverifiedSamples: unverifiedSamplesCount,
