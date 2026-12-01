@@ -37,4 +37,29 @@ describe("getActiveAtlasIntents", () => {
     const intents = await getActiveAtlasIntents(db, "FX_NOW_EUR, CRYPTO_PRICE");
     expect(intents).toEqual(["FX_NOW_EUR", "CRYPTO_PRICE"]);
   });
+
+  it("uses aggregate() when available (MongoDB Stable API v1 compatible) and falls back to configured intents on error", async () => {
+    const aggDb = {
+      collection: vi.fn(() => ({
+        aggregate: vi.fn(() => ({
+          toArray: vi.fn(async () => [{ _id: "FX_NOW_EUR" }, { _id: "NEW_INTENT" }]),
+        })),
+      })),
+    } as any;
+    expect(await getActiveAtlasIntents(aggDb, "FX_NOW_EUR")).toEqual([
+      "FX_NOW_EUR",
+      "NEW_INTENT",
+    ]);
+
+    const failingDb = {
+      collection: vi.fn(() => ({
+        aggregate: vi.fn(() => ({
+          toArray: vi.fn(async () => {
+            throw new Error("Command distinct is not in API Version 1");
+          }),
+        })),
+      })),
+    } as any;
+    expect(await getActiveAtlasIntents(failingDb, "FX_NOW_EUR")).toEqual(["FX_NOW_EUR"]);
+  });
 });

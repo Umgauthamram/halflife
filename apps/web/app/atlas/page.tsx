@@ -24,11 +24,12 @@ export default async function AtlasPage() {
       ]);
 
       let timeSpanHours = 0;
-      if (firstSample && latestSample) {
-        timeSpanHours = Math.max(
-          0,
-          (new Date(latestSample.ts).getTime() - new Date(firstSample.ts).getTime()) / 3600000
-        );
+      if (firstSample?.ts && latestSample?.ts) {
+        const firstMs = new Date(firstSample.ts).getTime();
+        const latestMs = new Date(latestSample.ts).getTime();
+        if (Number.isFinite(firstMs) && Number.isFinite(latestMs)) {
+          timeSpanHours = Math.max(0, (latestMs - firstMs) / 3600000);
+        }
       }
 
       const isCalibrated = Boolean(statsDoc?.calibrated && liveSampleCount >= 30 && timeSpanHours >= 6.0);
@@ -46,9 +47,10 @@ export default async function AtlasPage() {
         intent,
         liveSampleCount,
         timeSpanHours: Number(timeSpanHours.toFixed(1)),
-        lastUpdated: latestSample?.ts
-          ? new Date(latestSample.ts).toISOString().replace("T", " ").slice(0, 19) + " UTC"
-          : "no data yet",
+        lastUpdated:
+          latestSample?.ts && Number.isFinite(new Date(latestSample.ts).getTime())
+            ? new Date(latestSample.ts).toISOString().replace("T", " ").slice(0, 19) + " UTC"
+            : "no data yet",
         noiseFloor,
         driftCurve,
         isCalibrated,
@@ -56,7 +58,10 @@ export default async function AtlasPage() {
         disagreeingMiners: noiseDocs.map((d) => ({
           pair: `${d.miner1Id} vs ${d.miner2Id}`,
           disagreement: typeof d.disagreement === "number" ? d.disagreement.toFixed(4) : "0.0000",
-          time: new Date(d.ts).toISOString().replace("T", " ").slice(0, 19),
+          time:
+            d.ts && Number.isFinite(new Date(d.ts).getTime())
+              ? new Date(d.ts).toISOString().replace("T", " ").slice(0, 19)
+              : "unknown",
         })),
       };
     })
