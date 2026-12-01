@@ -1,6 +1,8 @@
 import {
   validateEnv,
   parseSamplerIntents,
+  parseSamplerMinerOverrides,
+  type MinerOverridesMap,
   estimateDailySpendUsdc,
   getChainName,
   getCaip2Network,
@@ -27,8 +29,10 @@ async function main() {
   console.log("==========================================");
 
   let env;
+  let minerOverrides: MinerOverridesMap;
   try {
     env = validateEnv(process.env);
+    minerOverrides = parseSamplerMinerOverrides(process.env.SAMPLER_MINER_OVERRIDES);
     if (process.env.RENDER && env.NODE_ENV !== "production") {
       console.warn(
         `[Worker WARNING] RENDER env var is set, but NODE_ENV is '${env.NODE_ENV}' (expected 'production').`
@@ -188,7 +192,9 @@ async function main() {
       const roundResults: RoundIntentOutcome[] = [];
       for (const intent of configuredIntents) {
         console.log(`[Worker] Sampling intent: ${intent}...`);
-        const result = await sampleIntent(db, telegraphClient, intent, "system_sampler", samplerPolicy);
+        const result = await sampleIntent(db, telegraphClient, intent, "system_sampler", samplerPolicy, {
+          minerOverrides,
+        });
         roundResults.push({
           intent,
           quotedCount: result.quotedCount,

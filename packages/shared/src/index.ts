@@ -5,4 +5,5 @@ export * from "./normalize.js";
 export * from "./intents.js";
 export * from "./cost.js";
 export * from "./chains.js";
+export * from "./miner-selection.js";
 

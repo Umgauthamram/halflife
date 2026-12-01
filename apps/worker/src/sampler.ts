@@ -8,7 +8,14 @@ import {
 } from "@half-life/chain";
 import type { Hash } from "viem";
 import { reserveBudget, releaseBudget, BudgetCapError } from "./budget.js";
-import { normalizeAnswerValue, getConfiguredChainId, type AgentPolicy } from "@half-life/shared";
+import {
+  normalizeAnswerValue,
+  getConfiguredChainId,
+  orderMinersForSampling,
+  parseSamplerMinerOverrides,
+  type AgentPolicy,
+  type MinerOverridesMap,
+} from "@half-life/shared";
 import { updateDecayEstimates } from "./decay-estimator.js";
 
 export { normalizeAnswerValue };
@@ -56,6 +63,7 @@ export interface SamplerDependencies {
   now?: () => Date;
   chainId?: number;
   cooldownMap?: Map<string, number>;
+  minerOverrides?: MinerOverridesMap;
 }
 
 export interface RoundIntentOutcome {
@@ -321,19 +329,17 @@ export async function sampleIntent(
     else if (intent.startsWith("WEATHER")) params = { location: "London" };
     else if (intent.startsWith("SANCTIONS")) params = { name: "Acme International" };
 
-    // Filter out miners currently in 60-minute no_compatible_miner cooldown and cap at 8 per round
+    // Order miners: prefer overrides -> code-mapped -> rest, dropping incompatible/excluded/cooldown, capped at 8
     const nowMs = now.getTime();
-    const eligibleMiners: typeof miners = [];
-    for (const m of miners) {
-      const key = `${intent}:${m.id}`;
-      const until = cooldownMap.get(key);
-      if (until !== undefined) {
-        if (until > nowMs) continue;
-        cooldownMap.delete(key);
-      }
-      eligibleMiners.push(m);
-      if (eligibleMiners.length >= MAX_MINERS_PER_INTENT_ROUND) break;
-    }
+    const minerOverrides =
+      deps.minerOverrides ?? parseSamplerMinerOverrides(process.env.SAMPLER_MINER_OVERRIDES);
+    const eligibleMiners = orderMinersForSampling(
+      miners,
+      minerOverrides,
+      cooldownMap,
+      intent,
+      nowMs
+    ).slice(0, MAX_MINERS_PER_INTENT_ROUND);
 
     // 2. Find up to 2 compatible miners that return a valid x402 quote
     const quotedMiners: Array<{
@@ -342,9 +348,11 @@ export async function sampleIntent(
       quote: Awaited<ReturnType<TelegraphClient["quote"]>>;
     }> = [];
     const quoteFailuresByReason: Partial<Record<QuoteFailureClass, number>> = {};
+    const attemptedMinerIds: string[] = [];
 
     for (const miner of eligibleMiners) {
       if (quotedMiners.length >= 2) break;
+      attemptedMinerIds.push(miner.id);
       const requestId = `sample_${intent}_${miner.id}_${nowMs}`;
       try {
         const quote = await client.quote({
@@ -364,6 +372,10 @@ export async function sampleIntent(
         }
       }
     }
+
+    console.log(
+      `[Sampler] ${intent} attempted miners (${attemptedMinerIds.length}): [${attemptedMinerIds.join(", ")}]`
+    );
 
     const failureParts = Object.entries(quoteFailuresByReason).map(([k, v]) => `${k}=${v}`);
     if (failureParts.length > 0) {
@@ -450,6 +462,7 @@ export async function sampleIntent(
             intent,
             paramsKey: JSON.stringify(params),
             minerId: miner.id,
+            minerMapping: miner.mapping ?? "unknown",
             valueNorm,
             rawAnswerHash: hash,
             txHash: receipt.txHash,
