@@ -120,7 +120,7 @@ export async function GET() {
       priceUsdc: lastKnownPrice,
     });
 
-    const { quoteFailuresByReason, lastError } = extractHeartbeatDiagnostics(heartbeatDoc as any);
+    const { quoteFailuresByReason, unitMismatches, lastError } = extractHeartbeatDiagnostics(heartbeatDoc as any);
 
     return NextResponse.json(
       {
@@ -141,6 +141,7 @@ export async function GET() {
           consecutiveFailures: heartbeatDoc?.consecutiveFailures ?? 0,
           lastError,
           quoteFailuresByReason,
+          unitMismatches,
           liveSamples: liveSamplesCount,
           confirmedSamples: confirmedSamplesCount,
           unverifiedSamples: unverifiedSamplesCount,

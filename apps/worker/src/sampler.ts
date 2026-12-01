@@ -10,6 +10,7 @@ import type { Hash } from "viem";
 import { reserveBudget, releaseBudget, BudgetCapError } from "./budget.js";
 import {
   normalizeAnswerValue,
+  isLikelyReciprocal,
   getConfiguredChainId,
   orderMinersForSampling,
   parseSamplerMinerOverrides,
@@ -71,10 +72,15 @@ export interface RoundIntentOutcome {
   quotedCount: number;
   samplesCount: number;
   quoteFailuresByReason: Partial<Record<QuoteFailureClass, number>>;
+  unitMismatch?: boolean;
 }
 
 export function computeRoundHeartbeatUpdate(
-  prev: { consecutiveFailures: number; lastSuccessAt: Date | null },
+  prev: {
+    consecutiveFailures: number;
+    lastSuccessAt: Date | null;
+    unitMismatches?: Record<string, number>;
+  },
   roundResults: RoundIntentOutcome[],
   now: Date
 ): {
@@ -82,13 +88,18 @@ export function computeRoundHeartbeatUpdate(
   lastSuccessAt: Date | null;
   lastError: string | null;
   quoteFailuresByReason: Record<string, number>;
+  unitMismatches: Record<string, number>;
 } {
   const quoteFailuresByReason: Record<string, number> = {};
+  const unitMismatches: Record<string, number> = { ...(prev.unitMismatches || {}) };
   for (const r of roundResults) {
     for (const [cls, count] of Object.entries(r.quoteFailuresByReason || {})) {
       if (typeof count === "number" && count > 0) {
         quoteFailuresByReason[cls] = (quoteFailuresByReason[cls] || 0) + count;
       }
+    }
+    if (r.unitMismatch) {
+      unitMismatches[r.intent] = (unitMismatches[r.intent] || 0) + 1;
     }
   }
 
@@ -101,6 +112,7 @@ export function computeRoundHeartbeatUpdate(
       lastSuccessAt: now,
       lastError: null,
       quoteFailuresByReason,
+      unitMismatches,
     };
   }
 
@@ -113,6 +125,7 @@ export function computeRoundHeartbeatUpdate(
       lastSuccessAt: prev.lastSuccessAt,
       lastError,
       quoteFailuresByReason,
+      unitMismatches,
     };
   }
 
@@ -121,6 +134,7 @@ export function computeRoundHeartbeatUpdate(
     lastSuccessAt: prev.lastSuccessAt,
     lastError: null,
     quoteFailuresByReason,
+    unitMismatches,
   };
 }
 
@@ -286,6 +300,7 @@ export async function sampleIntent(
   quotedCount: number;
   quoteFailuresByReason: Partial<Record<QuoteFailureClass, number>>;
   noiseMeasurement?: SampleDisagreement;
+  unitMismatch?: boolean;
   dailyCapReached?: boolean;
 }> {
   // 1. Acquire Distributed Lock with 2-minute TTL
@@ -423,6 +438,7 @@ export async function sampleIntent(
         let verification: "confirmed" | "failed" | "unverified" = "failed";
         let verifiedAt: Date | undefined;
         let verifyDetail: string | undefined;
+        let sampleDoc: Record<string, any> | undefined;
 
         const expectedUsdc =
           receipt.asset || quote.asset || process.env.USDC_ADDRESS || DEFAULT_USDC_ADDRESS;
@@ -456,30 +472,32 @@ export async function sampleIntent(
             verification = "unverified";
           }
 
-          await db.collection("atlas_samples").insertOne({
-            ts: now,
-            chainId,
-            intent,
-            paramsKey: JSON.stringify(params),
-            minerId: miner.id,
-            minerMapping: miner.mapping ?? "unknown",
-            valueNorm,
-            rawAnswerHash: hash,
-            txHash: receipt.txHash,
-            receiptHash: receipt.receiptHash,
-            signalHash: receipt.signalHash,
-            priceUsdc: receipt.priceUsdc,
-            latencyMs: receipt.latencyMs,
-            outcomeState,
-            source: client.source,
-            verification,
-            verifiedAt,
-            verifyDetail,
-            payTo: expectedPayTo,
-            asset: expectedUsdc,
-            amountRaw: expectedAmountRaw?.toString(),
-            payer: receipt.payer,
-          });
+          if (outcomeState === "paid") {
+            sampleDoc = {
+              ts: now,
+              chainId,
+              intent,
+              paramsKey: JSON.stringify(params),
+              minerId: miner.id,
+              minerMapping: miner.mapping ?? "unknown",
+              valueNorm,
+              rawAnswerHash: hash,
+              txHash: receipt.txHash,
+              receiptHash: receipt.receiptHash,
+              signalHash: receipt.signalHash,
+              priceUsdc: receipt.priceUsdc,
+              latencyMs: receipt.latencyMs,
+              outcomeState,
+              source: client.source,
+              verification,
+              verifiedAt,
+              verifyDetail,
+              payTo: expectedPayTo,
+              asset: expectedUsdc,
+              amountRaw: expectedAmountRaw?.toString(),
+              payer: receipt.payer,
+            };
+          }
         }
 
         return {
@@ -492,6 +510,7 @@ export async function sampleIntent(
           signalHash: receipt.signalHash,
           outcomeState,
           verification,
+          sampleDoc,
         };
       } catch (askErr) {
         await releaseBudget(db, systemAgentId, period, reservedAmount);
@@ -502,6 +521,39 @@ export async function sampleIntent(
 
     const results = await Promise.all(samplePromises);
     const dailyCapReached = results.some((r: any) => r?.dailyCapReached === true);
+
+    // Reciprocal unit-sanity guard for FX intents
+    let unitMismatch = false;
+    if (/^FX_NOW/i.test(intent)) {
+      const numericPaid = results.filter(
+        (r): r is NonNullable<typeof r> & { valueNorm: number; outcomeState: string; sampleDoc?: Record<string, any> } =>
+          r !== null &&
+          !("dailyCapReached" in r) &&
+          r.outcomeState === "paid" &&
+          typeof r.valueNorm === "number" &&
+          Number.isFinite(r.valueNorm)
+      );
+      if (numericPaid.length >= 2 && isLikelyReciprocal(numericPaid[0].valueNorm, numericPaid[1].valueNorm)) {
+        unitMismatch = true;
+        console.warn(
+          `[Sampler] ${intent} unit_mismatch detected between ${numericPaid[0].minerId} (${numericPaid[0].valueNorm}) and ${numericPaid[1].minerId} (${numericPaid[1].valueNorm}); excluding both from dataset.`
+        );
+        for (const r of [numericPaid[0], numericPaid[1]]) {
+          r.outcomeState = "unit_mismatch";
+          (r as any).valueNorm = null;
+          if (r.sampleDoc) {
+            r.sampleDoc.outcomeState = "unit_mismatch";
+            r.sampleDoc.valueNorm = null;
+          }
+        }
+      }
+    }
+
+    for (const r of results) {
+      if (r && !("dailyCapReached" in r) && r.sampleDoc) {
+        await db.collection("atlas_samples").insertOne(r.sampleDoc);
+      }
+    }
 
     // Only compute disagreement on confirmed, valid usable answers
     const collected = results.filter(
@@ -547,6 +599,7 @@ export async function sampleIntent(
       quotedCount: quotedMiners.length,
       quoteFailuresByReason,
       noiseMeasurement,
+      unitMismatch,
       dailyCapReached,
     };
   } finally {

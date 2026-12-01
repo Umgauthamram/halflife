@@ -7,6 +7,7 @@ export function formatPublicStatusNetwork(chainId: number): string {
 
 export function extractHeartbeatDiagnostics(heartbeatDoc: Record<string, any> | null | undefined): {
   quoteFailuresByReason: Record<string, number>;
+  unitMismatches: Record<string, number>;
   lastError: string | null;
 } {
   const raw = heartbeatDoc?.quoteFailuresByReason;
@@ -18,11 +19,20 @@ export function extractHeartbeatDiagnostics(heartbeatDoc: Record<string, any> | 
       }
     }
   }
+  const rawMismatches = heartbeatDoc?.unitMismatches;
+  const unitMismatches: Record<string, number> = {};
+  if (rawMismatches && typeof rawMismatches === "object" && !Array.isArray(rawMismatches)) {
+    for (const [k, v] of Object.entries(rawMismatches)) {
+      if (typeof v === "number" && Number.isFinite(v)) {
+        unitMismatches[k] = v;
+      }
+    }
+  }
   const lastError =
     typeof heartbeatDoc?.lastError === "string" && heartbeatDoc.lastError.length > 0
       ? heartbeatDoc.lastError
       : null;
-  return { quoteFailuresByReason, lastError };
+  return { quoteFailuresByReason, unitMismatches, lastError };
 }
 
 export interface SamplerHeartbeatInput {

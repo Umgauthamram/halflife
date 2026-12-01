@@ -546,4 +546,93 @@ describe("Sampler on-chain verification & re-verification", () => {
     expect(recoveredRound.lastError).toBeNull();
     expect(recoveredRound.lastSuccessAt).toEqual(t2);
   });
+
+  it("flags reciprocal FX answers as unit_mismatch with valueNorm null and excludes them from dataset and estimator", async () => {
+    const db = makeInMemoryDb();
+    const t = new Date("2026-11-29T12:00:00Z");
+    const confirmedVerifier: SettlementVerifier = async () => ({
+      verified: true,
+      status: "confirmed",
+      detail: "Confirmed in test",
+    });
+
+    const client: TelegraphClient = {
+      source: "live",
+      async listIntents() {
+        return ["FX_NOW_EUR"];
+      },
+      async listMiners() {
+        return [
+          { id: "31001", mapping: "code", compatible: true },
+          { id: "31002", mapping: "code", compatible: true },
+        ];
+      },
+      async quote(req) {
+        return {
+          minerId: req.minerId || "31001",
+          priceUsdc: 0.01,
+          amountRaw: 10000n,
+          asset: "0x036CbD53842c5426634e7929541eC2318f3dCF7e",
+          payTo: "0xC0A3FB6d3F1f4B54617d29ffbdA4663Af5F96e2e",
+          network: "eip155:84532",
+          resource: `/engine/v1/ask/${req.minerId || "31001"}`,
+          requestId: req.requestId || "req",
+        };
+      },
+      async ask(req) {
+        return {
+          minerId: req.minerId || "31001",
+          minerAddress: "0xminer",
+          minerRank: 1,
+          askedAt: t,
+          answeredAt: t,
+          answer: req.minerId === "31001" ? { rate: 1.18 } : { rate: 0.85 },
+          priceUsdc: 0.01,
+          latencyMs: 50,
+          txHash: `0xtx_${req.minerId}`,
+          receiptHash: `0xrec_${req.minerId}`,
+          signalHash: `0xsig_${req.minerId}`,
+          payer: "0x62D1504960F4F854A25B61649C5f06a9B12BDfc6",
+          outcome: "paid",
+        };
+      },
+    };
+
+    const res = await sampleIntent(
+      db,
+      client,
+      "FX_NOW_EUR",
+      "system_sampler",
+      { perAskCapUsdc: 0.05, dailyCapUsdc: 10, stakeDefault: 100 },
+      { verifyTx: confirmedVerifier, now: () => t, chainId: 84532 }
+    );
+
+    expect(res.unitMismatch).toBe(true);
+    expect(res.samplesCount).toBe(0);
+    expect(db.store.atlas_samples).toHaveLength(2);
+    for (const row of db.store.atlas_samples) {
+      expect(row.outcomeState).toBe("unit_mismatch");
+      expect(row.valueNorm).toBeNull();
+      expect(row.minerMapping).toBe("code");
+    }
+    expect(db.store.atlas_noise_measurements).toHaveLength(0);
+    const stats = await updateDecayEstimates(db, "FX_NOW_EUR");
+    expect(stats?.sampleCount).toBe(0);
+    expect(stats?.calibrated).toBe(false);
+
+    const hb = computeRoundHeartbeatUpdate(
+      { consecutiveFailures: 0, lastSuccessAt: null, unitMismatches: { FX_NOW_EUR: 1 } },
+      [
+        {
+          intent: "FX_NOW_EUR",
+          quotedCount: res.quotedCount,
+          samplesCount: res.samplesCount,
+          quoteFailuresByReason: res.quoteFailuresByReason,
+          unitMismatch: res.unitMismatch,
+        },
+      ],
+      t
+    );
+    expect(hb.unitMismatches).toEqual({ FX_NOW_EUR: 2 });
+  });
 });

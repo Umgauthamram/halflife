@@ -21,6 +21,7 @@ describe("PUBLIC_DATASET_FILTER", () => {
       { id: "1", source: "mock", verification: "confirmed", valueNorm: 1.08, minerId: "31002" },
       { id: "2", source: "live", verification: "unverified", valueNorm: 1.08, minerId: "31002" },
       { id: "3", source: "live", verification: "confirmed", valueNorm: null, minerId: "31002" },
+      { id: "3b", source: "live", verification: "confirmed", valueNorm: null, outcomeState: "unit_mismatch", minerId: "31002" },
       { id: "4", source: "live", verification: "confirmed", valueNorm: 1.08, minerId: "miner_alpha" },
       { id: "5", source: "live", verification: "confirmed", valueNorm: 1.085, minerId: "31002" },
     ];

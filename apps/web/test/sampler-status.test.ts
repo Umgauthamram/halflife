@@ -230,19 +230,22 @@ describe("summarizeSampleVerifications", () => {
     expect(baseSummary.lastVerifiedTx).toBe("0xbasesepolia");
   });
 
-  it("extracts quoteFailuresByReason and lastError for /api/public/status", () => {
+  it("extracts quoteFailuresByReason, unitMismatches, and lastError for /api/public/status", () => {
     expect(extractHeartbeatDiagnostics(null)).toEqual({
       quoteFailuresByReason: {},
+      unitMismatches: {},
       lastError: null,
     });
 
     expect(
       extractHeartbeatDiagnostics({
         quoteFailuresByReason: { no_compatible_miner: 3, network_option_missing: 5 },
+        unitMismatches: { FX_NOW_EUR: 2 },
         lastError: "no_compatible_miner=3, network_option_missing=5",
       })
     ).toEqual({
       quoteFailuresByReason: { no_compatible_miner: 3, network_option_missing: 5 },
+      unitMismatches: { FX_NOW_EUR: 2 },
       lastError: "no_compatible_miner=3, network_option_missing=5",
     });
   });

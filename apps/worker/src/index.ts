@@ -155,6 +155,7 @@ async function main() {
   let consecutiveFailures = 0;
   let lastSuccessAt: Date | null = null;
   let lastError: string | null = null;
+  let unitMismatches: Record<string, number> = {};
 
   // 4. Continuous Sampling Loop & Heartbeat Maintenance
   async function runSamplingRound() {
@@ -200,6 +201,7 @@ async function main() {
           quotedCount: result.quotedCount,
           samplesCount: result.samplesCount,
           quoteFailuresByReason: result.quoteFailuresByReason,
+          unitMismatch: result.unitMismatch,
         });
         if (result.dailyCapReached) {
           dailyCapReached = true;
@@ -212,13 +214,14 @@ async function main() {
       }
 
       const hbUpdate = computeRoundHeartbeatUpdate(
-        { consecutiveFailures, lastSuccessAt },
+        { consecutiveFailures, lastSuccessAt, unitMismatches },
         roundResults,
         new Date()
       );
       consecutiveFailures = hbUpdate.consecutiveFailures;
       lastSuccessAt = hbUpdate.lastSuccessAt;
       lastError = hbUpdate.lastError;
+      unitMismatches = hbUpdate.unitMismatches;
 
       await db.collection("sampler_heartbeat").updateOne(
         { id: "worker_heartbeat" },
@@ -229,6 +232,7 @@ async function main() {
             consecutiveFailures,
             lastError,
             quoteFailuresByReason: hbUpdate.quoteFailuresByReason,
+            unitMismatches,
             runningIntents: configuredIntents,
             samplerIntervalMs,
             paused: dailyCapReached,

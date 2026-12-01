@@ -37,9 +37,13 @@ export async function updateDecayEstimates(db: Db, intent: string): Promise<Atla
     .limit(500)
     .toArray();
 
-  // Filter out unverified/failed rows in JS as well (defense in depth for in-memory/mock DBs)
+  // Filter out unverified/failed/unit_mismatch/null-value rows in JS as well (defense in depth for in-memory/mock DBs)
   const samples = rawSamples.filter(
-    (s) => s.verification === undefined || s.verification === "confirmed"
+    (s) =>
+      (s.verification === undefined || s.verification === "confirmed") &&
+      s.valueNorm !== null &&
+      s.valueNorm !== undefined &&
+      s.outcomeState !== "unit_mismatch"
   );
 
   let unverifiedCount = rawSamples.filter((s) => s.verification === "unverified").length;

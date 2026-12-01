@@ -50,3 +50,25 @@ export function normalizeAnswerValue(
   const hash = crypto.createHash("sha256").update(JSON.stringify(answer ?? "")).digest("hex");
   return { valueNorm: val, hash };
 }
+
+/**
+ * Returns true when both numbers are finite positive, |a * b - 1| <= tolerance,
+ * and a and b differ by more than 10% from each other (e.g. EUR/USD vs USD/EUR).
+ */
+export function isLikelyReciprocal(a: number, b: number, tolerance = 0.02): boolean {
+  if (
+    typeof a !== "number" ||
+    typeof b !== "number" ||
+    !Number.isFinite(a) ||
+    !Number.isFinite(b) ||
+    a <= 0 ||
+    b <= 0
+  ) {
+    return false;
+  }
+  if (Math.abs(a * b - 1) > tolerance) {
+    return false;
+  }
+  const maxAbs = Math.max(a, b);
+  return Math.abs(a - b) / maxAbs > 0.1;
+}
