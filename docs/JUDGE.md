@@ -88,6 +88,9 @@ When you make a call to `/api/v1/ask`, the response includes structured fields r
 1. **Fresh Buy (`action: "buy"`):** Returned when no cached answer exists, or when expected loss from staleness ($\text{Stake} \times \text{Drift}$) exceeds the fresh purchase price AND drift exceeds the miner noise floor.
 2. **Economic Reuse (`action: "reuse"`):** Returned when an existing answer is within the empirical half-life window where expected drift $\le$ miner noise floor. The caller pays $0.000 USDC.
 
+### Miner selection policy
+The Atlas sampler prefers code-mapped miners (`mapping === "code"`) over LLM-mapped miners, skips incompatible (`compatible === false`) and cooled-down miners, and supports optional per-intent `prefer`/`exclude` overrides via `SAMPLER_MINER_OVERRIDES`. Reciprocal FX answers are quarantined as `unit_mismatch` (`valueNorm: null`) outside the dataset and calibration, and the Atlas records which `minerId` and `minerMapping` were sampled.
+
 ---
 
 ## 03. Inspect It (Real Telegraph Evidence)

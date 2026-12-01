@@ -88,6 +88,7 @@ In accordance with our strict evidence-honesty policy:
 2. **Plain HTTP Node Endpoint**: The Telegraph testnet node endpoint (`http://13.237.89.59:7148`) is plain HTTP. All client calls enforce 15-second abort timeouts and fail-closed validation.
 3. **Calibration Threshold & Priors**: Half-Life does NOT invent or fabricate decay curves. Curves require $\ge 30$ live confirmed samples spanning $\ge 6$ hours before being marked calibrated; uncalibrated priors are explicitly labeled **"prior (not measured)"** with zero confidence.
 4. **Live Sampler State & Intent Catalogue**: Target intents are `FX_NOW_EUR`, `WEATHER_CHECK_TEMPERATURE`, and `SANCTIONS_SCREENING_MATCH_GENERAL` — see `/api/public/status` for current sampler state. Intent names must match the live node catalogue; unknown names can return HTTP 200 with a null schema and are rejected by Half-Life.
+5. **Miner selection policy**: The Atlas sampler prefers code-mapped miners (`mapping === "code"`) over LLM-mapped miners, skips miners marked `compatible === false` or in cooldown, and supports optional per-intent `prefer`/`exclude` overrides via `SAMPLER_MINER_OVERRIDES`. Reciprocal FX pairs are flagged as `unit_mismatch` with `valueNorm: null` so they never enter the dataset or calibration, and the Atlas records `minerId` and `minerMapping` on each sample.
 5. **Simulated Benchmark Replay**: Replay benchmarks (`packages/bench`) simulate decision trade-offs over errand logs and are explicitly marked as **"simulated replay"**.
 
 ---
