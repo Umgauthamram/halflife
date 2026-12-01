@@ -88,6 +88,10 @@ export const MinerSchema = z.object({
   rank: z.number().int().positive().optional(),
   score: z.number().min(0).max(100).optional(),
   priceUsdc: z.number().nonnegative().optional(),
+  mapping: z.enum(["code", "llm"]).optional(),
+  compatible: z.boolean().optional(),
+  compatibilityReason: z.string().optional(),
+  compatibleEndpoints: z.array(z.string()).optional(),
 });
 export type Miner = z.infer<typeof MinerSchema>;
 

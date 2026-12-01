@@ -526,4 +526,84 @@ describe("LiveTelegraphClient x402 Security & Robustness", () => {
     expect(receipt.asset).toBe(baseUsdc);
     expect(receipt.txHash).toBe("0x" + "a".repeat(64));
   });
+
+  it("15. listMiners parses rich fields from /intents/{intent} and ignores cost_per_call", async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          miners: [
+            {
+              id: 31009,
+              name: "Code Miner",
+              mapping: "code",
+              compatible: true,
+              compatibilityReason: "schema matched",
+              compatibleEndpoints: ["ask"],
+              cost_per_call: 0.01,
+            },
+            {
+              miner_id: "31005",
+              mapping: "llm",
+              compatible: false,
+            },
+          ],
+        }),
+        { status: 200, headers: { "Content-Type": "application/json" } }
+      )
+    );
+    global.fetch = fetchMock;
+
+    const miners = await client.listMiners("FX_NOW_EUR");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe("http://mock-node:7148/engine/v1/intents/FX_NOW_EUR");
+    expect(miners).toEqual([
+      {
+        id: "31009",
+        name: "Code Miner",
+        address: undefined,
+        rank: undefined,
+        score: undefined,
+        priceUsdc: undefined,
+        mapping: "code",
+        compatible: true,
+        compatibilityReason: "schema matched",
+        compatibleEndpoints: ["ask"],
+      },
+      {
+        id: "31005",
+        name: undefined,
+        address: undefined,
+        rank: undefined,
+        score: undefined,
+        priceUsdc: undefined,
+        mapping: "llm",
+        compatible: false,
+        compatibilityReason: undefined,
+        compatibleEndpoints: undefined,
+      },
+    ]);
+  });
+
+  it("16. listMiners falls back to /intents/{intent}/miners when detail endpoint fails or is empty", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response("Not Found", { status: 404 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            miners: [{ id: "774921", name: "Fallback Miner" }],
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } }
+        )
+      );
+    global.fetch = fetchMock;
+
+    const miners = await client.listMiners("FX_NOW_EUR");
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1][0]).toBe("http://mock-node:7148/engine/v1/intents/FX_NOW_EUR/miners");
+    expect(miners).toHaveLength(1);
+    expect(miners[0].id).toBe("774921");
+    expect(miners[0].mapping).toBeUndefined();
+    expect(miners[0].compatible).toBeUndefined();
+  });
 });

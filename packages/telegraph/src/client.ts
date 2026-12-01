@@ -1,4 +1,5 @@
 import type { KnownIntent, Miner } from "@half-life/shared";
+export type { Miner };
 
 export type PurchaseOutcome = "paid" | "failed_paid" | "failed" | "blocked";
 

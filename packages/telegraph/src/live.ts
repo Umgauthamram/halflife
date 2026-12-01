@@ -78,15 +78,7 @@ export class LiveTelegraphClient implements TelegraphClient {
     return data.intents.map((i: any) => i.intent_id || i.intent_name);
   }
 
-  async listMiners(intent: string): Promise<Miner[]> {
-    const res = await fetch(`${this.nodeUrl}/engine/v1/intents/${encodeURIComponent(intent)}/miners`, {
-      signal: AbortSignal.timeout(15000),
-    });
-    if (!res.ok) {
-      return [];
-    }
-    const data: any = await res.json();
-    const miners = data.miners || [];
+  private mapMiners(miners: any[]): Miner[] {
     return miners.map((m: any) => ({
       id: String(m.id ?? m.miner_id ?? ""),
       name: m.name ?? m.slug,
@@ -94,7 +86,47 @@ export class LiveTelegraphClient implements TelegraphClient {
       rank: m.rank,
       score: m.score,
       priceUsdc: typeof m.priceUsdc === "number" ? m.priceUsdc : (typeof m.price === "number" ? m.price : undefined),
+      mapping: m.mapping === "code" || m.mapping === "llm" ? m.mapping : undefined,
+      compatible: typeof m.compatible === "boolean" ? m.compatible : undefined,
+      compatibilityReason:
+        typeof m.compatibilityReason === "string"
+          ? m.compatibilityReason
+          : typeof m.compatibility_reason === "string"
+          ? m.compatibility_reason
+          : undefined,
+      compatibleEndpoints: Array.isArray(m.compatibleEndpoints)
+        ? m.compatibleEndpoints.map(String)
+        : Array.isArray(m.compatible_endpoints)
+        ? m.compatible_endpoints.map(String)
+        : undefined,
     }));
+  }
+
+  async listMiners(intent: string): Promise<Miner[]> {
+    const encodedIntent = encodeURIComponent(intent);
+    try {
+      const detailRes = await fetch(`${this.nodeUrl}/engine/v1/intents/${encodedIntent}`, {
+        signal: AbortSignal.timeout(15000),
+      });
+      if (detailRes.ok) {
+        const detailData: any = await detailRes.json();
+        if (Array.isArray(detailData?.miners) && detailData.miners.length > 0) {
+          return this.mapMiners(detailData.miners);
+        }
+      }
+    } catch {
+      // Fall back to /miners endpoint
+    }
+
+    const res = await fetch(`${this.nodeUrl}/engine/v1/intents/${encodedIntent}/miners`, {
+      signal: AbortSignal.timeout(15000),
+    });
+    if (!res.ok) {
+      return [];
+    }
+    const data: any = await res.json();
+    const miners = Array.isArray(data?.miners) ? data.miners : [];
+    return this.mapMiners(miners);
   }
 
   async quote(request: AskRequest): Promise<TelegraphQuote> {
